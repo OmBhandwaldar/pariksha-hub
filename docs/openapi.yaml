@@ -620,6 +620,14 @@ paths:
     parameters: [{ $ref: '#/components/parameters/service' }, { name: queue, in: path, required: true, example: cards.bulk, schema: { type: string } }]
     post: { tags: [Operations], summary: Send a queue’s set-aside messages through again, description: 'Roles: controller. For use after the cause is fixed. Messages that already had their effect are skipped.', responses: { '200': { description: How many, content: { application/json: { schema: { type: object, properties: { sentAgain: { type: integer } } } } } } } }
 
+  /api/lookup/rebuild:
+    post:
+      tags: [Operations]
+      summary: Rebuild Lookup from the events the other services have kept
+      description: 'Roles: controller. For one exam, or for all if `examId` is left out. `deleteFirst` empties it first, to prove it works; until it is done people see "not published", never a wrong answer.'
+      requestBody: { content: { application/json: { schema: { type: object, properties: { examId: { $ref: '#/components/schemas/Id' }, deleteFirst: { type: boolean, default: false } } } } } }
+      responses: { '202': { $ref: '#/components/responses/Object' } }
+
   # ---------------------------------------------------------------- Clock and faults
   /api/lookup/clock:
     get: { tags: [Clock and faults], summary: The system time, security: [], responses: { '200': { $ref: '#/components/responses/Time' } } }

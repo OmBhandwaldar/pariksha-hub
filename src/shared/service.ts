@@ -8,6 +8,7 @@ import { Broker } from './broker.ts';
 import { Clock, connectRedis } from './clock.ts';
 import { config, type ServiceName } from './config.ts';
 import { databaseFor, type Db } from './db.ts';
+import { answerHistoryRequests } from './history.ts';
 import { createApp, finishApp, listen } from './http.ts';
 import { startRelay } from './outbox.ts';
 import { log } from './trace.ts';
@@ -44,6 +45,7 @@ export async function startService(name: ServiceName, setup: {
   const stopRelay = startRelay(ctx.db, ctx.broker);
   // Consumers attach in the background, so the API works while the broker is down.
   void setup.consumers?.(ctx);
+  void answerHistoryRequests(name, ctx);
   onShutdown(async () => { server.close(); await stopRelay(); await ctx.broker.close(); });
 }
 

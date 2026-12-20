@@ -9,6 +9,12 @@ export function newCardToken() {
   return `${code}.${signature(code)}`;
 }
 
+/** The same name always gives the same code, so a rebuilt read model shows the codes people already have. It cannot be guessed without the secret. */
+export function tokenFor(name: string) {
+  const code = createHmac('sha256', config.cardSecret).update(`code:${name}`).digest('base64url').slice(0, 16);
+  return `${code}.${signature(code)}`;
+}
+
 export function isGenuine(token: string) {
   const [code, given, extra] = token.split('.');
   if (!code || !given || extra !== undefined) return false;

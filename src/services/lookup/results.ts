@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { newCardToken } from '../../shared/card-token.ts';
+import { tokenFor } from '../../shared/card-token.ts';
 import type { Tx } from '../../shared/db.ts';
 import type { Envelope } from '../../shared/events.ts';
 import { raiseAlert } from '../../shared/inbox.ts';
@@ -31,7 +31,7 @@ export const resultHandlers = (now: () => Date): Record<string, (tx: Tx, e: Enve
     const { examId, revisionId, rows: list } = rows.parse(e.data);
     await lockRevision(tx, revisionId);
     await tx.insert(resultRevisions).values({ revisionId, examId }).onConflictDoNothing();
-    await tx.insert(resultRows).values(list.map((r) => ({ ...r, revisionId, selectionCode: r.post ? newCardToken() : null }))).onConflictDoNothing();
+    await tx.insert(resultRows).values(list.map((r) => ({ ...r, revisionId, selectionCode: r.post ? tokenFor(`${revisionId}:${r.applicationId}`) : null }))).onConflictDoNothing();
     await finishLoading(tx, revisionId, e.traceId, now());
   },
   RevisionHeld: async (tx, e) => {

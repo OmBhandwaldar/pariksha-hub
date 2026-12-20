@@ -95,9 +95,17 @@ Lookup hears seat changes **directly** from Allocation, not from Admit Cards. So
 | `ResultsChanged` | Results | With a later revision | `number, reason, applicationIds[]` | Notifications: tells only those whose marks, rank or post changed |
 | `SelectionAnnounced` | Results | With each publication, one per affected department | `department, revision, reason, selected[], added[], removed[], changed[]` | Notifications: [department alert](#department-notifications-how-to-verify-one) |
 
+### Rebuilding a read model
+
+| Event | Sent by | When | `data` | Listeners |
+|---|---|---|---|---|
+| `HistoryRequested` | Lookup | Staff call `POST /api/lookup/rebuild` | `queues[] {queue, events[]}`, and `examId` for one exam only | Every service: sends its stored events of those types again, to those queues only |
+
+The events are sent again unchanged, with their original IDs. Lookup's handlers do not mind order or repeats, so new events can arrive during the rebuild. Scenario h4 deletes Lookup's data and checks that every result, QR code and selection code comes back exactly the same.
+
 Results open by the **clock**, not by an event: Lookup compares the time on every request. `ResultPublished` only releases the messages.
 
-Event queues, one per listener so that a slow one delays nobody else: `applications.events`, `payments.events`, `allocation.events`, `admitcards.events`, `scoring.events`, `results.events`, `notifications.events`, and two for Lookup, `lookup.cards` and `lookup.results`, so that loading a large result never delays news about cards. Each consumer holds at most 20 unfinished messages.
+Event queues, one per listener so that a slow one delays nobody else: `applications.events`, `payments.events`, `allocation.events`, `admitcards.events`, `scoring.events`, `results.events`, `notifications.events`, and two for Lookup, `lookup.cards` and `lookup.results`, so that loading a large result never delays news about cards. Each service also has `<service>.history`, only for `HistoryRequested`. Each consumer holds at most 20 unfinished messages.
 
 ## Job queues
 

@@ -7,7 +7,8 @@ import { signToken } from '../src/shared/auth.ts';
 import { Broker } from '../src/shared/broker.ts';
 import { config } from '../src/shared/config.ts';
 import { staffAlerts } from '../src/shared/base-schema.ts';
-import { PermanentError, toEnvelope } from '../src/shared/events.ts';
+import { PermanentError, toEnvelope, type Envelope } from '../src/shared/events.ts';
+import { sendHistory } from '../src/shared/history.ts';
 import { createApp, finishApp } from '../src/shared/http.ts';
 import { deadLetterAlert, subscribe } from '../src/shared/inbox.ts';
 import { emit, enqueue, relayOnce } from '../src/shared/outbox.ts';
@@ -126,6 +127,18 @@ test('once the cause is fixed, staff can send set-aside messages through again',
   expect(await broker.depth(`${queue}.dlq`)).toBe(0);
   server.close();
   server.closeAllConnections();
+});
+
+test('a service can send its stored events again to one queue, for one exam', async () => {
+  const [wanted, unwanted] = [`Wanted.${randomUUID()}`, `Unwanted.${randomUUID()}`];
+  await t.db.transaction((tx) => emit(tx, message(wanted, { examId: 'A', n: 1 }), message(wanted, { examId: 'B', n: 2 }), message(unwanted, { examId: 'A', n: 3 }), message(wanted, { examId: 'A', n: 4 })));
+  while (await relayOnce(t.db, broker)) { /* until empty */ }
+  const queue = newQueue();
+  const received: Envelope[] = [];
+  await broker.consume({ queue, handler: async (e) => { received.push(e); } });
+  expect(await sendHistory(t.db, broker, { examId: 'A', queues: [{ queue, events: [wanted] }] })).toBe(2);
+  await eventually(() => expect(received.map((e) => e.data.n)).toEqual([1, 4]));
+  expect(received[0]!.type).toBe(wanted);
 });
 
 test('one trace ID follows a request through a job into the next event', async () => {

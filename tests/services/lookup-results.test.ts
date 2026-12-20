@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { resultRoutes, ResultReader } from '../../src/services/lookup/results-api.ts';
+import { rebuildLookup } from '../../src/services/lookup/rebuild.ts';
 import { resultHandlers } from '../../src/services/lookup/results.ts';
 import { rowsChecksum } from '../../src/services/results/domain.ts';
 import { startHarness } from './harness.ts';
@@ -107,4 +108,30 @@ test('a candidate with no sheet is told so; a sheet image is shown only to its o
   expect((await look(e, b)).body.status).toBe('no_result');
   expect((await sheet(a.id)).body.url).toBe(`link:sheet-${a.number}`);
   expect((await sheet(b.id)).status).toBe(404);
+});
+
+test('after losing its data, Lookup is the same again once history is replayed, even out of order', async () => {
+  const e = await exam();
+  const [a, b] = e.people as [Person, Person];
+  const revisionId = randomUUID();
+  const rows = [row(a, 1, '60.00', 'P1'), row(b, 2, '40.00')];
+  const history = [
+    ...e.people.map((p) => () => h.deliver('ApplicationConfirmed', { examId: e.examId, applicationId: p.id, applicationNo: `SRB${p.number}`, dob: '1998-01-01' })),
+    () => h.deliver('RevisionApproved', { examId: e.examId, revisionId, number: 1, publishAt: h.now().toISOString(), reason: 'Final key', count: 2, checksum: rowsChecksum(rows), keyRelease: 2, normalisationVersion: 1, parameters: {} }),
+    ...rows.map((r) => () => h.deliver('RevisionRows', { examId: e.examId, revisionId, rows: [r] })),
+  ];
+  const other = await exam();
+  await send(other, 1, [row(other.people[0]!, 1, '60.00')]);
+  h.advance(60_000);
+  for (const event of history) await event();
+  const before = [(await look(e, a)).body, (await look(e, b)).body];
+  expect(before[0]).toMatchObject({ status: 'published', selectionCode: expect.any(String) });
+
+  await rebuildLookup(h.db, h.now(), 'controller', { examId: e.examId, deleteFirst: true });
+  expect((await look(e, a)).body.status).toBe('not_published');
+  expect((await look(other, other.people[0]!)).body.status, 'another exam is untouched').toBe('published');
+  const [request] = await h.published('HistoryRequested');
+  expect(request!.data).toMatchObject({ examId: e.examId, queues: [{ queue: 'lookup.cards' }, { queue: 'lookup.results', events: expect.arrayContaining(['ApplicationConfirmed', 'RevisionApproved', 'RevisionRows', 'RevisionHeld']) }] });
+  for (const event of history.reverse()) await event();
+  expect([(await look(e, a)).body, (await look(e, b)).body]).toEqual(before);
 });

@@ -262,6 +262,7 @@ No known failing scenario. What we know is missing or weak:
 - **A refund is exactly-once only if the gateway honours our key.** If it ignored the key, a timeout during a refund could pay twice. No client can solve this alone.
 - **The main Postgres and RabbitMQ are single points of failure** here. Work stops and resumes without loss, and Lookup keeps answering. [operations.md](operations.md) describes the fix.
 - **A QR check can be a moment behind** a cancellation, until the event arrives.
+- **If a seat changes and attendance or a sheet for the new shift arrives within the same moment,** before Scoring hears of the change, it is not guessed at: the attendance record is returned as refused, to be sent again, and the sheet goes to a person.
 - **`ApplicationConfirmed` carries name, phone and date of birth to several services,** and the outbox keeps it. Real use needs a retention rule and encryption of those fields.
 - **Scenarios run scaled down,** with hundreds to thousands of people. The allocation calculation was tried with 9 lakh; the result lookup was measured with 9 lakh rows.
 - **The sheet reader reads only our generated sheets.** It does not straighten photos. Real scans need a proper mark-reading engine in the same place.

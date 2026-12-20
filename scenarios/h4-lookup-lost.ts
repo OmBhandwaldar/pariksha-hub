@@ -14,7 +14,8 @@ export default {
     await waitFor('new cards', async () => { const p = await cardProgress(examId); return p.queued === 0 && p.outdated === 0 && p.ready === count; });
     await cardsInLookup(examId, count);
     const seated = await seatedList(examId);
-    await markAttendance(examId, seated);
+    // Scoring refuses attendance for a shift it has not heard of yet, and says for whom. A centre sends those again.
+    await waitFor('all attendance to be accepted', async () => (await markAttendance(examId, seated)).problems.length === 0);
     await uploadSheets(examId, seated, seed);
     await releaseKey(examId, 'provisional', makeKey(seed));
     await scoringComplete(examId, 1);

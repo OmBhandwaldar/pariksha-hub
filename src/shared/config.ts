@@ -22,6 +22,8 @@ export const config = {
   cardSecret: env('CARD_SECRET', 'demo-only-card-secret'),
   /** The address printed in QR codes. */
   publicUrl: env('PUBLIC_URL', 'http://localhost:8080'),
+  /** Where the simulated hub finds the platform. */
+  internalUrl: env('INTERNAL_URL', 'http://web'),
   gatewayUrl: env('GATEWAY_URL', 'http://localhost:8080/sim/gateway'),
   gatewayCallbackUrl: env('GATEWAY_CALLBACK_URL', 'http://payments:3000/gateway/callback'),
   gatewaySecret: env('GATEWAY_SECRET', 'demo-only-gateway-secret'),

@@ -38,3 +38,10 @@ export function finishApp(app: Express) {
   });
   return app;
 }
+
+/** Keeps idle connections open longer than nginx does, so nginx never reuses one we are just closing. */
+export function listen(app: Express, port: number, ready: () => void) {
+  const server = app.listen(port, ready);
+  server.keepAliveTimeout = 65_000;
+  return server;
+}

@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { Clock, connectRedis } from '../shared/clock.ts';
 import { config } from '../shared/config.ts';
-import { createApp, finishApp } from '../shared/http.ts';
+import { createApp, finishApp, listen } from '../shared/http.ts';
 import { sign } from '../shared/signature.ts';
 import { log } from '../shared/trace.ts';
 
@@ -15,7 +15,7 @@ export async function startSimulator<S extends z.ZodType<object>>(name: string, 
   app.put('/faults', (req, res) => { faults = faultSchema.parse(req.body); res.json(faults); });
   setup(app, () => faults, clock);
   finishApp(app);
-  app.listen(config.port, () => log.info(`${name} simulator listening`));
+  listen(app, config.port, () => log.info(`${name} simulator listening`));
 }
 
 type Pending = { dueAt: number; url: string; body: string; secret: string; traceId?: string };

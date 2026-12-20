@@ -13,7 +13,22 @@ export class ApiError extends Error {
 }
 type Options = { as?: string; token?: string; headers?: Record<string, string> };
 
+/** While parts are being killed on purpose, the runner keeps asking, as a person reloading a page would. */
+let patienceMs = 0;
+export const setPatience = (ms: number) => { patienceMs = ms; };
+
 export async function call(method: string, path: string, body?: unknown, o: Options = {}): Promise<any> {
+  const end = Date.now() + patienceMs;
+  for (let attempt = 0; ; attempt++) {
+    try { return await callOnce(method, path, body, o); } catch (error) {
+      // Asked again after a lost answer, "already done" means the first try worked.
+      if (attempt > 0 && error instanceof ApiError && error.status === 409) return error.body;
+      if ((error instanceof ApiError && error.status < 500) || Date.now() > end) throw error;
+      await sleep(300);
+    }
+  }
+}
+async function callOnce(method: string, path: string, body?: unknown, o: Options = {}): Promise<any> {
   const token = o.token ?? (o.as ? await login(o.as) : undefined);
   const response = await fetch(BASE + path, {
     method,
@@ -91,3 +106,16 @@ export async function kill(service: string, copies = Infinity) {
 }
 export async function stop(service: string) { for (const c of await containers(service)) await c.stop({ t: 5 }).catch(() => {}); }
 export async function start(service: string) { for (const c of await containers(service)) await c.start().catch(() => {}); }
+
+/** Starts a second copy of a container with a different setting, to run two versions side by side. */
+export async function startTwin(service: string, env: Record<string, string>) {
+  const [original] = await containers(service);
+  const { Config, HostConfig, NetworkSettings } = await original!.inspect();
+  const [network] = Object.keys(NetworkSettings.Networks);
+  const twin = await docker.createContainer({
+    Image: Config.Image, Cmd: Config.Cmd, Entrypoint: Config.Entrypoint, WorkingDir: Config.WorkingDir,
+    Env: [...(Config.Env ?? []), ...Object.entries(env).map(([k, v]) => `${k}=${v}`)], HostConfig: { NetworkMode: HostConfig.NetworkMode }, NetworkingConfig: { EndpointsConfig: { [network!]: {} } },
+  });
+  await twin.start();
+  return { logs: async () => (await twin.logs({ stdout: true, stderr: true })).toString(), remove: () => twin.remove({ force: true }) };
+}

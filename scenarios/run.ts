@@ -1,5 +1,6 @@
 /**
- * Runs scenarios against the live system:  run <id|all|id,id> [--seed N] [--scale N]
+ * Runs scenarios against the live system:  run <id|all|hostile|id,id> [--seed N] [--scale N]
+ * Follows one request through every service:     trace <trace id>
  * Each one injects its faults, waits for the work to settle, then every invariant is checked.
  */
 import { parseArgs } from 'node:util';
@@ -19,19 +20,33 @@ import revisedKey from './s10-revised-key.ts';
 import scoringCrash from './s11-scoring-crash.ts';
 import resultMinute from './s12-result-minute.ts';
 import messages from './s13-messages.ts';
+import correction from './s14-correction.ts';
+import attendance from './s15-attendance.ts';
 import corrupt from './s16-corrupt.ts';
+import versions from './s17-versions.ts';
+import rebuild from './s18-rebuild.ts';
+import killEverything from './h1-kill-everything.ts';
+import everythingChanges from './h2-everything-changes.ts';
+import lateChange from './h3-late-change.ts';
+import { printTrace, trace } from './trace.ts';
 import { checkInvariants } from './invariants.ts';
 
-const SCENARIOS: Scenario[] = [smoke, payment, allocation, centreCancelled, cardsCrash, photo, downloads, uploads, review, objections, revisedKey, scoringCrash, resultMinute, messages, corrupt];
+const SCENARIOS: Scenario[] = [smoke, payment, allocation, centreCancelled, cardsCrash, photo, downloads, uploads, review, objections, revisedKey, scoringCrash, resultMinute, messages, correction, attendance, corrupt, versions, rebuild];
+/** Failures the brief does not list. Run with: run hostile */
+const HOSTILE: Scenario[] = [killEverything, everythingChanges, lateChange];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { seed: { type: 'string', default: '42' }, scale: { type: 'string', default: '1' } },
 });
+if (positionals[0] === 'trace') {
+  printTrace(await trace(positionals[1] ?? ''));
+  process.exit(0);
+}
 const wanted = (positionals[0] === 'run' ? positionals[1] : positionals[0]) ?? 'all';
-const chosen = wanted === 'all' ? SCENARIOS : SCENARIOS.filter((s) => wanted.split(',').includes(s.id));
+const chosen = wanted === 'all' ? SCENARIOS : wanted === 'hostile' ? HOSTILE : [...SCENARIOS, ...HOSTILE].filter((s) => wanted.split(',').includes(s.id));
 if (chosen.length === 0) {
-  console.error(`No scenario "${wanted}". Available:\n${SCENARIOS.map((s) => `  ${s.id}  ${s.title}`).join('\n')}`);
+  console.error(`No scenario "${wanted}". Available:\n${[...SCENARIOS, ...HOSTILE].map((s) => `  ${s.id}  ${s.title}`).join('\n')}`);
   process.exit(2);
 }
 

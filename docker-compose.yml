@@ -115,6 +115,11 @@ services:
     command: node src/services/results/main.ts
     environment: { <<: *env, SERVICE_NAME: results }
     healthcheck: *api-health
+  notifications:
+    <<: *app
+    command: node src/services/notifications/main.ts
+    environment: { <<: *env, SERVICE_NAME: notifications }
+    healthcheck: *api-health
   lookup:
     <<: *app
     command: node src/services/lookup/main.ts
@@ -146,6 +151,18 @@ services:
     <<: *app
     command: node src/workers/merit.ts
     environment: { <<: *env, SERVICE_NAME: merit-worker }
+  sms-worker:
+    <<: *app
+    command: node src/workers/messages.ts
+    environment: { <<: *env, SERVICE_NAME: sms-worker, CHANNEL: sms }
+  whatsapp-worker:
+    <<: *app
+    command: node src/workers/messages.ts
+    environment: { <<: *env, SERVICE_NAME: whatsapp-worker, CHANNEL: whatsapp }
+  department-worker:
+    <<: *app
+    command: node src/workers/departments.ts
+    environment: { <<: *env, SERVICE_NAME: department-worker }
 
   # --- Simulators ---
   sim-gateway:

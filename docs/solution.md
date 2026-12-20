@@ -213,7 +213,7 @@ Each is short: what we chose, why, and what it costs.
 4. **Lookup has a separate Postgres server.** A read model on the same server would go down with it. *Cost:* one more thing to run.
 5. **Results open by comparing the clock,** not by a job at the minute. There is nothing to run late, and every copy opens at once. The list is loaded and checked beforehand. *Cost:* the copies' clocks must agree.
 6. **The whole published list is sent in events,** not fetched by Lookup. Lookup never has to ask a service that may be down. *Cost:* large events, sent in groups.
-7. **Raw marks are whole quarter-marks; normalisation uses decimals with 40 digits.** Ordinary floating point can round 72.345 either way, and that can change a rank. *Cost:* a few seconds more for 9 lakh.
+7. **Raw marks are whole quarter-marks; normalisation uses decimals with 40 digits.** Ordinary floating point can round 72.345 either way, and that can change a rank. *Cost:* almost none, because each distinct mark is worked out once. The whole merit list for 9 lakh takes about 7 seconds.
 8. **A lock per exam in Scoring:** shared for work on single sheets, exclusive for a key release or completion. It closes a real gap we found, where a sheet accepted *while* a key was being released was never scored. *Cost:* sheets wait a moment during a release.
 9. **Seat changes make the old card invalid directly,** from Allocation to Lookup, without waiting for the new card. *Cost:* a moved candidate has no valid card for a short time.
 10. **Never send twice on one channel, even after a crash.** See [above](#where-people-disagree-and-what-we-decided). *Cost:* a few extra WhatsApp messages.
@@ -264,7 +264,7 @@ No known failing scenario. What we know is missing or weak:
 - **A QR check can be a moment behind** a cancellation, until the event arrives.
 - **If a seat changes and attendance or a sheet for the new shift arrives within the same moment,** before Scoring hears of the change, it is not guessed at: the attendance record is returned as refused, to be sent again, and the sheet goes to a person.
 - **`ApplicationConfirmed` carries name, phone and date of birth to several services,** and the outbox keeps it. Real use needs a retention rule and encryption of those fields.
-- **Scenarios run scaled down,** with hundreds to thousands of people. The allocation calculation was tried with 9 lakh; the result lookup was measured with 9 lakh rows.
+- **Scenarios run scaled down,** with hundreds to thousands of people. Three parts were tried at full size: the allocation and merit calculations (`tests/full-size.test.ts`) and result lookups with 9 lakh rows. Nobody has run the whole chain with 9 lakh.
 - **The sheet reader reads only our generated sheets.** It does not straighten photos. Real scans need a proper mark-reading engine in the same place.
 - **Staff accounts are fixed demo accounts,** and login tokens cannot be withdrawn before they expire.
 - **The result page needs only application number and date of birth.** Five wrong tries a minute per number slows guessing, but a one-time code would be stronger.

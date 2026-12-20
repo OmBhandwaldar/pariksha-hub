@@ -216,6 +216,12 @@ export class Allocation {
     return { status: c.status, centre: c.centre, shift: c.shift, seatVersion: c.seatVersion, outsidePreference: c.outsidePreference };
   }
 
+  /** Who sits where, in pages, for attendance sheets and scanning. */
+  seated(examId: string, after: number, limit: number) {
+    return this.#db.select({ applicationId: candidates.applicationId, number: candidates.number, centre: candidates.centre, shift: candidates.shift }).from(candidates)
+      .where(and(eq(candidates.examId, examId), eq(candidates.status, 'seated'), sql`${candidates.number} > ${after}`)).orderBy(candidates.number).limit(limit);
+  }
+
   seatsOfCentre(examId: string, centre: string) {
     return this.#db.select({ applicationId: candidates.applicationId, shift: candidates.shift, need: candidates.need, seatVersion: candidates.seatVersion })
       .from(candidates).where(and(eq(candidates.examId, examId), eq(candidates.centre, centre))).orderBy(candidates.number);

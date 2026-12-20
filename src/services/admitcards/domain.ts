@@ -115,6 +115,12 @@ export class AdmitCards {
     });
   }
 
+  /** Every card ever made, with what its QR code points to. Staff use it to see why a card was replaced. */
+  history(examId: string, limit: number) {
+    return this.#db.select({ applicationId: cards.applicationId, version: cards.version, status: cards.status, seatVersion: cards.seatVersion, photoVersion: cards.photoVersion, token: cards.token })
+      .from(cards).where(and(eq(cards.examId, examId), isNotNull(cards.token))).orderBy(cards.applicationId, cards.version).limit(limit);
+  }
+
   async progress(examId: string) {
     const rows = await this.#db.select({ status: cards.status, n: count() }).from(cards).where(eq(cards.examId, examId)).groupBy(cards.status);
     const by = Object.fromEntries(rows.map((r) => [r.status, r.n]));

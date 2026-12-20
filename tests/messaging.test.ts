@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import amqp from 'amqplib';
+import { signToken } from '../src/shared/auth.ts';
 import { Broker } from '../src/shared/broker.ts';
 import { config } from '../src/shared/config.ts';
 import { staffAlerts } from '../src/shared/base-schema.ts';
 import { PermanentError, toEnvelope } from '../src/shared/events.ts';
+import { createApp, finishApp } from '../src/shared/http.ts';
 import { deadLetterAlert, subscribe } from '../src/shared/inbox.ts';
 import { emit, enqueue, relayOnce } from '../src/shared/outbox.ts';
+import { operatorRoutes } from '../src/shared/service.ts';
 import { currentTrace, runWithTrace } from '../src/shared/trace.ts';
 import { eventually, testDatabase } from './helpers.ts';
 
@@ -96,6 +101,31 @@ test('a message that can never succeed is set aside, staff are told, and the que
   await eventually(async () => expect(await broker.depth(`${queue}.dlq`).catch(() => 0)).toBe(1));
   const alerts = await t.db.select().from(staffAlerts);
   expect(alerts.map((a) => a.summary)).toContain(`${queue}: image is corrupt`);
+});
+
+test('once the cause is fixed, staff can send set-aside messages through again', async () => {
+  const type = `Fixed.${randomUUID()}`;
+  const queue = newQueue();
+  let fixed = false;
+  const done: string[] = [];
+  await subscribe(t.db, broker, { queue, events: [type], handlers: { [type]: async (_tx, e) => { if (!fixed) throw new PermanentError('not yet'); done.push(e.id); } } });
+  await t.db.transaction((tx) => emit(tx, message(type)));
+  await relayOnce(t.db, broker);
+  await eventually(async () => expect(await broker.depth(`${queue}.dlq`)).toBe(1));
+
+  const app = createApp();
+  operatorRoutes(app, { db: t.db, broker, clock: { now: () => new Date() } });
+  finishApp(app);
+  const server = app.listen(0);
+  await once(server, 'listening');
+  const replay = (role: 'controller' | 'helpdesk') => fetch(`http://localhost:${(server.address() as AddressInfo).port}/ops/dead-letters/${queue}/replay`, { method: 'POST', headers: { authorization: `Bearer ${signToken({ subject: role, role })}` } });
+  fixed = true;
+  expect((await replay('helpdesk')).status).toBe(403);
+  expect(await (await replay('controller')).json()).toEqual({ sentAgain: 1 });
+  await eventually(() => expect(done).toHaveLength(1));
+  expect(await broker.depth(`${queue}.dlq`)).toBe(0);
+  server.close();
+  server.closeAllConnections();
 });
 
 test('one trace ID follows a request through a job into the next event', async () => {

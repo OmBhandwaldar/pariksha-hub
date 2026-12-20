@@ -1,7 +1,8 @@
 import { asc, count, desc, eq, isNull } from 'drizzle-orm';
 import type { Express } from 'express';
 import type { Redis } from 'ioredis';
-import { allow } from './auth.ts';
+import { audit } from './audit.ts';
+import { allow, HttpError, userOf } from './auth.ts';
 import { auditLog, inbox, outbox, staffAlerts } from './base-schema.ts';
 import { Broker } from './broker.ts';
 import { Clock, connectRedis } from './clock.ts';
@@ -54,8 +55,8 @@ export async function startWorker(name: ServiceName, consume: (ctx: Context) => 
   onShutdown(async () => { await ctx.broker.close(); });
 }
 
-/** The same operator view on every service: trace, alerts, audit and outbox backlog. */
-function operatorRoutes(app: Express, { db }: Context) {
+/** The same operator view on every service: trace, alerts, audit, outbox backlog and dead letters. */
+export function operatorRoutes(app: Express, { db, broker, clock }: Pick<Context, 'db' | 'broker'> & { clock: Pick<Clock, 'now'> }) {
   const staff = allow('controller', 'approver', 'helpdesk');
   app.get('/ops/trace/:id', staff, async (req, res) => {
     const id = String(req.params.id);
@@ -78,5 +79,13 @@ function operatorRoutes(app: Express, { db }: Context) {
   app.get('/ops/backlog', staff, async (_req, res) => {
     const [row] = await db.select({ waiting: count() }).from(outbox).where(isNull(outbox.publishedAt));
     res.json({ outboxWaiting: row!.waiting });
+  });
+  /** After the cause is fixed. A message that did take effect before is recognised and skipped. */
+  app.post('/ops/dead-letters/:queue/replay', allow('controller'), async (req, res) => {
+    const queue = String(req.params.queue);
+    if (!/^[\w.-]{1,80}$/.test(queue)) throw new HttpError(400, 'bad_queue', 'Unknown queue');
+    const sentAgain = await broker.replayDead(queue);
+    await db.transaction((tx) => audit(tx, clock.now(), { actor: userOf(req).subject, action: 'dead-letters.replay', target: queue, reason: 'sent again', detail: { sentAgain } }));
+    res.json({ sentAgain });
   });
 }

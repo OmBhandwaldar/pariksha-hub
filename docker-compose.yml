@@ -193,10 +193,18 @@ services:
 
   # --- The one public address ---
   web:
-    image: nginx:alpine
+    image: pariksha-web
+    build: web
     restart: unless-stopped
     ports: ["${WEB_PORT:-8080}:80"]
-    volumes: ["./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+
+  # Fills a new system with demo data through the public API, then stops. See: docker compose logs demo
+  demo:
+    <<: *app
+    command: node scenarios/demo.ts
+    environment: { <<: *env, SERVICE_NAME: demo, BASE_URL: "http://web", LOG_LEVEL: warn }
+    restart: on-failure:5
+    depends_on: { web: { condition: service_started }, migrate: { condition: service_completed_successfully } }
 
   # --- Tools, run on demand: docker compose run --rm tests ---
   tests:

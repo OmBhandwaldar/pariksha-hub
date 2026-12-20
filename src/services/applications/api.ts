@@ -1,3 +1,4 @@
+import { desc, sql } from 'drizzle-orm';
 import type { Express } from 'express';
 import { z } from 'zod';
 import { allow, HttpError, ownOrStaff, signToken } from '../../shared/auth.ts';
@@ -35,7 +36,8 @@ export function routes(app: Express, db: Db, applications: Applications, limiter
   });
 
   app.post('/exams', allow('controller'), async (req, res) => { res.status(201).json(await applications.createExam(exam.parse(req.body))); });
-  app.get('/exams', async (_req, res) => { res.json(await db.select().from(exams).orderBy(exams.applyBy).limit(100)); });
+  // Exams made by the scenario runner are listed last.
+  app.get('/exams', async (_req, res) => { res.json(await db.select().from(exams).orderBy(sql`${exams.name} like 'Scenario %'`, desc(exams.applyBy)).limit(200)); });
 
   app.post('/exams/:examId/applications', async (req, res) => {
     const [a] = await applications.submit(id.parse(req.params.examId), [formSchema.parse(req.body)]);

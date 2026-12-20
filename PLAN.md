@@ -77,7 +77,7 @@ A test fails the build if one service imports another's code. Each service has i
 | **Back-pressure** | Limited in-flight messages per worker; SMS rate shared through Redis. If Redis is down, SMS waits |
 | **Clock** | Offset in Redis, forward only, never negative. If Redis is down, services keep the last value, so nothing opens early |
 | **Tracing** | `x-trace-id` passes through HTTP, events, jobs and logs. `trace <id>` shows the full path |
-| **Audit** | Append-only table per service; a trigger rejects updates and deletes |
+| **Audit** | Append-only table per service; the service's database user has no permission to update or delete it |
 | **Event versions** | New fields are added beside old ones. Consumers convert old to new. An unknown version goes to the dead-letter queue |
 | **Access** | Roles plus ownership checks on every request; file links expire in minutes |
 

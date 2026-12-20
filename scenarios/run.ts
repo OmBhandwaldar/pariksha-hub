@@ -7,8 +7,11 @@ import { resetFaults } from './client.ts';
 import { seededRandom, type Scenario } from './types.ts';
 import smoke from './s00-smoke.ts';
 import payment from './s01-payment.ts';
+import allocation from './s02-allocation.ts';
+import cardsCrash from './s04-cards-crash.ts';
+import { checkInvariants } from './invariants.ts';
 
-const SCENARIOS: Scenario[] = [smoke, payment];
+const SCENARIOS: Scenario[] = [smoke, payment, allocation, cardsCrash];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -33,7 +36,8 @@ for (const scenario of chosen) {
   };
   try {
     await resetFaults();
-    await scenario.run({ seed, scale: Number(values.scale), random: seededRandom(seed), step: (t) => console.log(`  ..    ${t}`), check });
+    const { examIds } = await scenario.run({ seed, scale: Number(values.scale), random: seededRandom(seed), step: (t) => console.log(`  ..    ${t}`), check });
+    for (const examId of examIds) await checkInvariants(examId, check);
   } catch (error) {
     failures++;
     console.log(`  FAIL  stopped early: ${error instanceof Error ? error.message : error}`);

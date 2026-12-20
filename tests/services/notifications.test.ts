@@ -84,6 +84,7 @@ test('everyone is told even when the first result to appear is revision 2, becau
   await h.deliver('ResultPublished', { examId, number: 3, reason: 'A correction' });
   await work();
   expect(sent.map((s) => s.to).sort()).toEqual(people.map((p) => p.phone).sort());
+  for (const s of sent) await receipt(s.key);
 });
 
 test('messages that vanish without an error are found and sent the other way', async () => {

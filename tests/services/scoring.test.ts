@@ -200,3 +200,16 @@ test('candidates cannot reach sheets or the review queue here', async () => {
   expect((await h.request('GET', `/exams/${examId}/reviews`, { as: { subject: people[0]!.id, role: 'candidate' } })).status).toBe(403);
   expect((await h.request('GET', `/exams/${examId}/sheets/${people[0]!.id}`, { as: { subject: people[0]!.id, role: 'candidate' } })).status).toBe(403);
 });
+
+test('a key released while sheets are still being read misses none of them', async () => {
+  for (let round = 0; round < 6; round++) {
+    const { examId, people } = await exam(24);
+    await upload(examId, people.map((p) => ({ serial: `S${p.no}`, image: image(p) })));
+    const jobs = (await h.published('scan.read')).filter((j) => !finished.has(j.id) && finished.add(j.id));
+    const reading = Promise.all(jobs.map((j) => scoring.runJob('scan.read', j.data)));
+    await new Promise((r) => setTimeout(r, round * 4));
+    await Promise.all([reading, release(examId, 'final', 'A')]);
+    await work();
+    expect(await readiness(examId)).toMatchObject({ accepted: 24, scored: 24, release: { status: 'complete' } });
+  }
+});

@@ -107,6 +107,7 @@ export class Scoring {
       else throw error;
     }
     await this.#db.transaction(async (tx) => {
+      await this.#share(tx, sheet.examId);
       const [locked] = await tx.select().from(sheets).where(eq(sheets.id, sheetId)).for('update');
       if (locked!.status !== 'uploaded' || locked!.sha256 !== sheet.sha256) return;
       if (content) { await this.#identify(tx, locked!, content, 'machine'); return; }
@@ -138,6 +139,7 @@ export class Scoring {
 
   async recordAttendance(examId: string, records: AttendanceRecord[]) {
     return this.#db.transaction(async (tx) => {
+      await this.#share(tx, examId);
       const known = await tx.select().from(takers).where(and(eq(takers.examId, examId), sql`${takers.number} = any(${sql.param(records.map((r) => numberOf(r.applicationNo)))}::bigint[])`)).orderBy(takers.applicationId).for('update');
       const byNumber = new Map(known.map((t) => [t.number, t]));
       const usable = new Map<string, AttendanceRecord>();
@@ -192,6 +194,9 @@ export class Scoring {
 
   async resolve(reviewId: string, resolution: Resolution, by: string) {
     return this.#db.transaction(async (tx) => {
+      const [found] = await tx.select({ examId: reviews.examId }).from(reviews).where(eq(reviews.id, reviewId));
+      if (!found) throw new HttpError(404, 'not_found', 'No such review');
+      await this.#share(tx, found.examId);
       const [review] = await tx.update(reviews).set({ status: 'resolved', resolution: resolution.action, resolvedBy: by, resolvedAt: this.#now() })
         .where(and(eq(reviews.id, reviewId), eq(reviews.status, 'open'))).returning();
       if (!review) throw new HttpError(409, 'already_resolved', 'Someone has already dealt with this sheet');
@@ -224,7 +229,13 @@ export class Scoring {
     const [release] = await tx.select().from(releases).where(eq(releases.examId, examId)).orderBy(desc(releases.number)).limit(1);
     return release;
   }
+  /**
+   * Work on single sheets holds the exam lock in shared mode, so it runs side by side. Releasing a key and declaring
+   * scoring complete hold it alone. Otherwise a sheet accepted at the same moment as a key release is seen by neither:
+   * the sheet finds no key yet, the release finds no sheet yet, and the sheet is never scored.
+   */
   #lock = (tx: Tx, examId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${examId}, 0))`);
+  #share = (tx: Tx, examId: string) => tx.execute(sql`select pg_advisory_xact_lock_shared(hashtextextended(${examId}, 0))`);
 
   /** Publishes a key for every shift at once and re-scores every accepted sheet against it. */
   async releaseKey(examId: string, kind: 'provisional' | 'final', shifts: Record<string, KeyItem[]>, reason: string, by: string) {
@@ -259,8 +270,9 @@ export class Scoring {
     const current = await this.#currentRelease(tx, examId);
     if (!current) return;
     if (current.status === 'complete') {
-      await tx.update(releases).set({ status: 'scoring' }).where(eq(releases.id, current.id));
-      await this.#announceReopened(tx, current);
+      // Several sheets may reopen it at the same moment; only the first says so.
+      const [reopened] = await tx.update(releases).set({ status: 'scoring' }).where(and(eq(releases.id, current.id), eq(releases.status, 'complete'))).returning();
+      if (reopened) await this.#announceReopened(tx, current);
     }
     await this.#queueCheck(tx, examId);
   }
@@ -273,8 +285,11 @@ export class Scoring {
 
   /** Scores one chunk in one transaction. Repeating it after a crash inserts nothing new. */
   async #score(releaseId: string, sheetIds: string[]) {
+    const [target] = await this.#db.select({ examId: releases.examId }).from(releases).where(eq(releases.id, releaseId));
+    if (!target) return;
     await this.#db.transaction(async (tx) => {
-      const [release] = await tx.select().from(releases).where(eq(releases.id, releaseId)).for('share');
+      await this.#share(tx, target.examId);
+      const [release] = await tx.select().from(releases).where(eq(releases.id, releaseId));
       if (!release || release.status === 'superseded') return;
       const [previous] = release.previousId ? await tx.select().from(releases).where(eq(releases.id, release.previousId)) : [];
       const ready = await tx.select().from(sheets).where(and(inArray(sheets.id, sheetIds), eq(sheets.status, 'accepted'))).orderBy(sheets.id).for('share');

@@ -1,6 +1,6 @@
 import { get } from './client.ts';
 
-const SERVICES = ['applications', 'payments', 'allocation', 'admitcards', 'scoring', 'results', 'notifications', 'lookup'];
+export const SERVICES = ['applications', 'payments', 'allocation', 'admitcards', 'scoring', 'results', 'notifications', 'lookup'];
 export type Hop = { at: string; service: string; what: string };
 
 /** Everything one request caused, in every service, from its trace ID. A service that is down is named, not fatal. */

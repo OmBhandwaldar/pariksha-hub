@@ -4,7 +4,7 @@
  * Each one injects its faults, waits for the work to settle, then every invariant is checked.
  */
 import { parseArgs } from 'node:util';
-import { resetFaults } from './client.ts';
+import { get, resetFaults, waitFor } from './client.ts';
 import { seededRandom, type Scenario } from './types.ts';
 import smoke from './s00-smoke.ts';
 import payment from './s01-payment.ts';
@@ -29,7 +29,7 @@ import killEverything from './h1-kill-everything.ts';
 import everythingChanges from './h2-everything-changes.ts';
 import lateChange from './h3-late-change.ts';
 import lookupLost from './h4-lookup-lost.ts';
-import { printTrace, trace } from './trace.ts';
+import { printTrace, SERVICES, trace } from './trace.ts';
 import { checkInvariants } from './invariants.ts';
 
 const SCENARIOS: Scenario[] = [smoke, payment, allocation, centreCancelled, cardsCrash, photo, downloads, uploads, review, objections, revisedKey, scoringCrash, resultMinute, messages, correction, attendance, corrupt, versions, rebuild];
@@ -64,6 +64,8 @@ for (const scenario of chosen) {
   try {
     await resetFaults();
     const { examIds } = await scenario.run({ seed, scale: Number(values.scale), random: seededRandom(seed), step: (t) => console.log(`  ..    ${t}`), check });
+    // A scenario may have stopped services and only just started them again.
+    await waitFor('every service to be up again', async () => (await Promise.all(SERVICES.map((name) => get(`/api/${name}/health`)))).every((h) => h.ok), 90_000);
     for (const examId of examIds) await checkInvariants(examId, check);
   } catch (error) {
     failures++;

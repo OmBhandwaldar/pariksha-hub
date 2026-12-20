@@ -8,6 +8,13 @@
       "when": 1797742913674,
       "tag": "0000_base",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797743432016,
+      "tag": "0001_fees_orders_refunds",
+      "breakpoints": true
     }
   ]
 }

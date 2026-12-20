@@ -18,6 +18,8 @@ export const config = {
   s3Key: env('S3_KEY', 'pariksha'),
   s3Secret: env('S3_SECRET', 'demo-only-s3-secret'),
   jwtSecret: env('JWT_SECRET', 'demo-only-jwt-secret-change-me'),
+  gatewayUrl: env('GATEWAY_URL', 'http://localhost:8080/sim/gateway'),
+  gatewayCallbackUrl: env('GATEWAY_CALLBACK_URL', 'http://payments:3000/gateway/callback'),
   gatewaySecret: env('GATEWAY_SECRET', 'demo-only-gateway-secret'),
   vendorSecret: env('VENDOR_SECRET', 'demo-only-vendor-secret'),
   /** Each department's own secret is derived from this one. */

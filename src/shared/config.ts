@@ -28,6 +28,9 @@ export const config = {
   gatewayCallbackUrl: env('GATEWAY_CALLBACK_URL', 'http://payments:3000/gateway/callback'),
   gatewaySecret: env('GATEWAY_SECRET', 'demo-only-gateway-secret'),
   vendorSecret: env('VENDOR_SECRET', 'demo-only-vendor-secret'),
+  vendorUrl: (channel: 'sms' | 'whatsapp') => env(`${channel.toUpperCase()}_URL`, `http://sim-${channel}:3000`),
+  receiptUrl: env('RECEIPT_URL', 'http://notifications:3000/vendors/receipts'),
+  departmentUrl: env('DEPARTMENT_URL', 'http://sim-department:3000'),
   /** Each department's own secret is derived from this one. */
   departmentSecret: env('DEPARTMENT_SECRET', 'demo-only-department-secret'),
   port: Number(env('PORT', '3000')),

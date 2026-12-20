@@ -8,6 +8,13 @@
       "when": 1797742915259,
       "tag": "0000_base",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797745450415,
+      "tag": "0001_messages",
+      "breakpoints": true
     }
   ]
 }

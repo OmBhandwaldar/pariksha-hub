@@ -38,7 +38,7 @@ async function login(username: string) {
   return token;
 }
 
-export const SIMULATORS = ['gateway', 'sms', 'whatsapp', 'department'] as const;
+export const SIMULATORS = ['gateway', 'sms', 'whatsapp', 'hub', 'department'] as const;
 export const setFaults = (sim: string, faults: object) => call('PUT', `/sim/${sim}/faults`, faults);
 export const resetFaults = () => Promise.all(SIMULATORS.map((s) => setFaults(s, {})));
 export const now = async () => new Date((await get('/api/lookup/clock')).now);

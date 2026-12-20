@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { get, now, post, waitFor } from './client.ts';
+import { demoKey } from '../src/shared/demo-key.ts';
+import { advanceClock, get, now, post, waitFor } from './client.ts';
 
 const DAY = 86_400_000;
 export async function createExam(name: string) {
@@ -44,12 +45,74 @@ export async function allocateSeats(examId: string, seed: number) {
   return waitFor('allocation', async () => { const s = await allocationSummary(examId); return s.lastRun?.id === run.id && s.lastRun.status === 'done' && s; }, 300_000);
 }
 
-export async function listApplications(examId: string) {
+export const listApplications = (examId: string) => pages(`/api/applications/exams/${examId}/applications`);
+export const seatedList = (examId: string): Promise<{ applicationId: string; number: number; centre: string; shift: number }[]> => pages(`/api/allocation/exams/${examId}/seated`);
+async function pages(path: string) {
   const all: any[] = [];
   for (let after = 0; ;) {
-    const page = await get(`/api/applications/exams/${examId}/applications?limit=10000&after=${after}`, { as: 'controller' });
+    const page = await get(`${path}?limit=10000&after=${after}`, { as: 'controller' });
     all.push(...page);
     if (page.length < 10_000) return all;
     after = page.at(-1).number;
   }
 }
+
+export const readiness = (examId: string) => get(`/api/scoring/exams/${examId}/readiness`, { as: 'controller' });
+
+/** An exam with everyone seated and ready to sit it. */
+export async function seatedExam(name: string, count: number, o: { seed: number; random: () => number; centres?: number; districts?: number }) {
+  const districts = o.districts ?? 5;
+  const centres = o.centres ?? 10;
+  const examId = await createExam(name);
+  await addPosts(examId);
+  await addCentres(examId, { centres, districts, seatsPerShift: Math.ceil((count * 1.3) / (centres * 3)) + 3, random: o.random });
+  await addApplicants(examId, count, o.seed, { districts, posts: 6 });
+  await allocateSeats(examId, o.seed);
+  await waitFor('seats to reach Scoring', async () => (await readiness(examId)).seated >= count, 120_000);
+  return { examId, people: await seatedList(examId) };
+}
+type Person = { number: number; shift: number };
+
+export const addPosts = (examId: string) => post(`/api/results/exams/${examId}/posts`, {
+  posts: Array.from({ length: 6 }, (_, i) => ({ code: `P${i + 1}`, title: `Post ${i + 1}`, department: ['REV', 'EDU', 'HEALTH'][i % 3], vacancies: 5 })),
+}, { as: 'controller' });
+
+export const markAttendance = (examId: string, people: Person[], present = true, recordedAt = new Date('2027-01-01T09:00:00Z')) =>
+  post(`/api/scoring/exams/${examId}/attendance`, { records: people.map((p) => ({ applicationNo: `SRB${p.number}`, shift: p.shift, present, recordedAt })) }, { as: 'scanner' });
+
+export const uploadSheets = (examId: string, people: (Person & { problem?: string })[], seed: number, o: { hub?: string; name?: string } = {}) =>
+  post('/sim/hub/batches', { examId, hub: o.hub ?? 'HUB-1', name: o.name ?? 'night-1', seed, sheets: people.map((p) => ({ roll: p.number, shift: p.shift, ...(p.problem ? { problem: p.problem } : {}) })) });
+
+/** A key for all three shifts. changes replaces single questions in every shift. */
+export function makeKey(seed: number, changes: Record<number, { accept?: (correct: string) => string; dropped?: boolean }> = {}) {
+  return Object.fromEntries([1, 2, 3].map((shift) => [shift, demoKey(seed, shift).map((correct, i) => {
+    const change = changes[i + 1];
+    return { accept: change?.accept?.(correct) ?? correct, dropped: change?.dropped ?? false };
+  })]));
+}
+export async function releaseKey(examId: string, kind: 'provisional' | 'final', shifts: object, reason = `${kind} key`) {
+  return post(`/api/scoring/exams/${examId}/keys`, { kind, reason, shifts }, { as: 'expert' });
+}
+export const scoringComplete = (examId: string, release: number) =>
+  waitFor(`scoring of key release ${release}`, async () => { const r = await readiness(examId); return r.release?.number === release && r.release.status === 'complete' && r; }, 90_000);
+
+export const revisions = (examId: string): Promise<any[]> => get(`/api/results/exams/${examId}/revisions`, { as: 'controller' });
+export const draftRevision = (examId: string, reason?: string) =>
+  waitFor('a draft result', async () => (await revisions(examId)).find((r) => r.status === 'draft' && (!reason || r.reason === reason)), 120_000);
+
+/** Two people approve the draft for a time in the future. */
+export async function approve(revision: any, inMs = 60_000) {
+  const publishAt = new Date((await now()).getTime() + inMs);
+  await post(`/api/results/revisions/${revision.id}/propose`, { publishAt }, { as: 'controller' });
+  const approved = await post(`/api/results/revisions/${revision.id}/approve`, { checksum: revision.checksum }, { as: 'approver' });
+  await waitFor('Lookup to load the result', async () => (await revisions(revision.examId ?? approved.examId)).find((r) => r.id === revision.id)?.loaded, 120_000);
+  return { publishAt, number: approved.number as number, examId: approved.examId as string };
+}
+export async function publish(revision: any) {
+  const { publishAt, number, examId } = await approve(revision);
+  await advanceClock(publishAt.getTime() - (await now()).getTime() + 1);
+  await waitFor('the result to be announced', async () => (await revisions(examId)).find((r) => r.id === revision.id)?.status === 'published');
+  return number;
+}
+export const lookUp = (examId: string, a: { number: number; dob: string }) =>
+  post('/api/lookup/results/lookup', { examId, applicationNo: `SRB${a.number}`, dob: a.dob });

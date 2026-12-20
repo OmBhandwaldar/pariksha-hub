@@ -1,0 +1,28 @@
+/** All settings come from the environment; the defaults match docker-compose for local use. */
+const env = (key: string, fallback: string) => process.env[key] ?? fallback;
+
+export const config = {
+  pgHost: env('PG_HOST', 'localhost'),
+  pgLookupHost: env('PG_LOOKUP_HOST', 'localhost'),
+  pgPort: Number(env('PG_PORT', '5432')),
+  pgLookupPort: Number(env('PG_LOOKUP_PORT', '5432')),
+  pgAdminUser: env('PG_ADMIN_USER', 'postgres'),
+  pgAdminPassword: env('PG_ADMIN_PASSWORD', 'demo-only-postgres'),
+  /** Each service logs in as its own database user, with a password derived from this. */
+  servicePassword: env('SERVICE_DB_PASSWORD', 'demo-only-service'),
+  redisUrl: env('REDIS_URL', 'redis://localhost:6379'),
+  rabbitUrl: env('RABBIT_URL', 'amqp://pariksha:demo-only-rabbit@localhost:5672'),
+  s3Endpoint: env('S3_ENDPOINT', 'http://localhost:8333'),
+  /** The address a browser can reach, used only when signing download links. */
+  s3PublicEndpoint: env('S3_PUBLIC_ENDPOINT', 'http://localhost:8333'),
+  s3Key: env('S3_KEY', 'pariksha'),
+  s3Secret: env('S3_SECRET', 'demo-only-s3-secret'),
+  jwtSecret: env('JWT_SECRET', 'demo-only-jwt-secret-change-me'),
+  port: Number(env('PORT', '3000')),
+  logLevel: env('LOG_LEVEL', 'info'),
+};
+
+export const SERVICES = [
+  'applications', 'payments', 'allocation', 'admitcards', 'scoring', 'results', 'notifications', 'lookup',
+] as const;
+export type ServiceName = (typeof SERVICES)[number];

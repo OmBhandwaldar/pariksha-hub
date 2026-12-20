@@ -243,9 +243,21 @@ export class Results {
         const [previous] = await tx.select().from(revisions).where(and(eq(revisions.examId, r.examId), eq(revisions.status, 'published'))).orderBy(desc(revisions.number)).limit(1);
         await tx.update(revisions).set({ status: 'published' }).where(eq(revisions.id, r.id));
         await emit(tx, { type: 'ResultPublished', aggregateId: r.examId, aggregateVersion: r.number!, occurredAt: this.#now(), data: { examId: r.examId, revisionId: r.id, number: r.number, reason: r.reason, candidates: r.candidates } });
+        if (previous) await this.#announceChanges(tx, r, previous);
         await this.#announceSelections(tx, r, previous ?? null);
       }
     });
+  }
+
+  /** After a correction, everyone whose marks, rank or post changed is told. */
+  async #announceChanges(tx: Tx, r: Revision, previous: Revision) {
+    const changed = (await tx.execute<{ id: string }>(sql`select coalesce(a.application_id, b.application_id) as id
+      from (select * from revision_rows where revision_id = ${r.id}::uuid) a full join (select * from revision_rows where revision_id = ${previous.id}::uuid) b on b.application_id = a.application_id
+      where (a.marks, a.rank, a.post) is distinct from (b.marks, b.rank, b.post) order by 1`)).rows.map((x) => x.id);
+    const groups = Array.from({ length: Math.ceil(changed.length / CHUNK) }, (_, i) => changed.slice(i * CHUNK, (i + 1) * CHUNK));
+    await emit(tx, ...groups.map((applicationIds) => ({
+      type: 'ResultsChanged', aggregateId: r.examId, aggregateVersion: r.number!, occurredAt: this.#now(), data: { examId: r.examId, number: r.number, reason: r.reason, applicationIds },
+    })));
   }
 
   /** Each department gets its full list and what changed. After a correction, only affected departments hear. */

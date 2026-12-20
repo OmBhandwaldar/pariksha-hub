@@ -46,7 +46,7 @@ The brief gives facts, not requirements. These are the ones that shaped the syst
 ## Where people disagree, and what we decided
 
 **The chairman wants results at the exact minute for everyone; the IT cell has a vendor that sends 100 SMS a second.**
-Telling 9 lakh people by SMS takes 2.5 hours, not 30 minutes. We separate the two. The *result* opens for everyone at once. The *message* goes out over both channels: about 14% by SMS (at most 1.2 lakh, about 21 minutes at 95 a second) and the rest by WhatsApp. That leaves time to replace SMS that got no receipt. WhatsApp costs more, so urgent single messages, such as a changed centre, go by SMS first.
+Telling 9 lakh people by SMS takes 2.5 hours, not 30 minutes. We separate the two. The *result* opens for everyone at once. The *message* goes out over both channels: about 14% by SMS (at most 1.2 lakh, about 22 minutes at 90 a second) and the rest by WhatsApp. That leaves time to replace SMS that got no receipt. WhatsApp costs more, so urgent single messages, such as a changed centre, go by SMS first.
 
 **"Nobody misses a message" and "nobody gets it twice".**
 If we crash while calling a vendor, we cannot know whether it was sent. Sending again might repeat it; not sending might lose it. We save "sending" *before* the call and never try that channel again. The *other* channel is used instead. The invariant forbids a repeat on the same channel, so this satisfies both.
@@ -252,6 +252,7 @@ Correctness is checked at four levels, each for what it is best at.
 | If revision 1 was approved and then held back, the first *published* result was number 2, and **nobody was told**, because messages were tied to number 1 | Hostile scenario h3 |
 | A fee being paid at the very moment of its deadline could expire | Looking for the same kind of race in the other services, then a test that fails without the fix |
 | nginx ran out of connections at peak, giving 502 errors | Scenario 12 under load |
+| After a stall, waiting SMS reached the vendor in one burst, above its 100 a second. They were refused and retried, so nobody was missed | Scenario 13, on a busy machine |
 | A draft result could get stuck if scoring reopened while it was being built | The same search |
 | Corrected normalisation figures were refused if they had as many digits as our own report shows | Scenario 14 |
 

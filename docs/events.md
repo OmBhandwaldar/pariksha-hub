@@ -120,12 +120,12 @@ Event queues, one per listener so that a slow one delays nobody else: `applicati
 | `scoring.check` | `CheckScoring {examId}` | Scoring | `scoring-worker` | 2 | Only looks, and completes at most once |
 | `results.build` | `BuildResult {revisionId, releaseId, completion, reason}` | Results | `merit-worker` | 1 | A finished draft is left alone |
 | `notify.broadcast` | `ContinueBroadcast {examId, done}` | Notifications | Notifications | 1 | `done` must match the saved progress |
-| `notify.sms`, `notify.whatsapp` | `SendMessage {deliveryId}` | Notifications | `sms-worker`, `whatsapp-worker` | 60 | "Sending" is saved before the call. A repeat after that never sends again on that channel |
-| `notify.sms.urgent`, `notify.whatsapp.urgent` | the same | Notifications: seat changes, refunds | the same workers | 20 | the same |
+| `notify.sms`, `notify.whatsapp` | `SendMessage {deliveryId}` | Notifications | `sms-worker`, `whatsapp-worker` | 5 SMS, 60 WhatsApp | "Sending" is saved before the call. A repeat after that never sends again on that channel |
+| `notify.sms.urgent`, `notify.whatsapp.urgent` | the same | Notifications: seat changes, refunds | the same workers | 4 SMS, 20 WhatsApp | the same |
 
 "Urgent" has its own queue, and for cards its own worker, so a person whose centre closed is not stuck behind nine lakh others.
 
-SMS copies share one allowance in Redis (95 a second), so adding copies cannot exceed the vendor's 100. If Redis is down, SMS waits instead of guessing.
+SMS copies share one allowance in Redis (90 a second), so adding copies does not send faster. One copy holds at most 9 messages, so even after a stall it stays under the vendor's 100. With several copies a burst could briefly go over; refused messages are tried again. If Redis is down, SMS waits instead of guessing.
 
 ## Retries and dead letters
 

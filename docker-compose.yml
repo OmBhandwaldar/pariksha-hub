@@ -105,6 +105,16 @@ services:
     command: node src/services/admitcards/main.ts
     environment: { <<: *env, SERVICE_NAME: admitcards }
     healthcheck: *api-health
+  scoring:
+    <<: *app
+    command: node src/services/scoring/main.ts
+    environment: { <<: *env, SERVICE_NAME: scoring }
+    healthcheck: *api-health
+  results:
+    <<: *app
+    command: node src/services/results/main.ts
+    environment: { <<: *env, SERVICE_NAME: results }
+    healthcheck: *api-health
   lookup:
     <<: *app
     command: node src/services/lookup/main.ts
@@ -124,6 +134,18 @@ services:
     <<: *app
     command: node src/workers/cards.ts
     environment: { <<: *env, SERVICE_NAME: cards-urgent-worker, LANE: urgent }
+  scan-worker:
+    <<: *app
+    command: node src/workers/scoring.ts
+    environment: { <<: *env, SERVICE_NAME: scan-worker, JOB: scan }
+  scoring-worker:
+    <<: *app
+    command: node src/workers/scoring.ts
+    environment: { <<: *env, SERVICE_NAME: scoring-worker, JOB: score }
+  merit-worker:
+    <<: *app
+    command: node src/workers/merit.ts
+    environment: { <<: *env, SERVICE_NAME: merit-worker }
 
   # --- Simulators ---
   sim-gateway:
@@ -140,6 +162,11 @@ services:
     <<: *app
     command: node src/simulators/messaging.ts
     environment: { <<: *env, SERVICE_NAME: sim-whatsapp, VENDOR: whatsapp }
+    healthcheck: *api-health
+  sim-hub:
+    <<: *app
+    command: node src/simulators/hub.ts
+    environment: { <<: *env, SERVICE_NAME: sim-hub }
     healthcheck: *api-health
   sim-department:
     <<: *app

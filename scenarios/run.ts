@@ -9,9 +9,11 @@ import smoke from './s00-smoke.ts';
 import payment from './s01-payment.ts';
 import allocation from './s02-allocation.ts';
 import cardsCrash from './s04-cards-crash.ts';
+import uploads from './s07-uploads.ts';
+import revisedKey from './s10-revised-key.ts';
 import { checkInvariants } from './invariants.ts';
 
-const SCENARIOS: Scenario[] = [smoke, payment, allocation, cardsCrash];
+const SCENARIOS: Scenario[] = [smoke, payment, allocation, cardsCrash, uploads, revisedKey];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

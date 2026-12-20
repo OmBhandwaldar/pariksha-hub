@@ -48,10 +48,12 @@ export async function checkInvariants(examId: string, check: ScenarioContext['ch
   if (sheets.uploaded > 0 && sheets.release) {
     check('Invariant 4: every accepted sheet is scored once, and every sheet is accounted for', sheets.release.status !== 'complete' || (sheets.scored === sheets.accepted && sheets.unread === 0), sheets);
   }
-  const published = (await revisions(examId)).filter((r) => r.status === 'published');
+  const all = await revisions(examId);
+  const published = all.filter((r) => r.status === 'published');
   if (published.length) {
-    const numbers = published.map((r) => r.number).sort((a, b) => a - b);
-    check('Invariants 6 and 7: published revisions are numbered, explained and approved by a second person', numbers.every((n, i) => n === i + 1) && published.every((r) => r.reason && r.approvedBy && r.approvedBy !== r.proposedBy), published);
+    // An approved revision that was held back keeps its number, so no number is ever missing or used twice.
+    const numbers = all.filter((r) => r.number !== null).map((r) => r.number).sort((a, b) => a - b);
+    check('Invariants 6 and 7: published revisions are numbered, explained and approved by a second person', numbers.every((n, i) => n === i + 1) && published.every((r) => r.number !== null) && published.every((r) => r.reason && r.approvedBy && r.approvedBy !== r.proposedBy), all);
     const [row] = await get(`/api/results/revisions/${published[0].id}/rows?limit=1`, { as: 'controller' });
     const sheet = await get(`/api/scoring/exams/${examId}/sheets/${row.applicationId}`, { as: 'controller' });
     const mark = sheet.marks.find((m: any) => m.release === published[0].keyRelease);

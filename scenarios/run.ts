@@ -1,0 +1,45 @@
+/**
+ * Runs scenarios against the live system:  run <id|all|id,id> [--seed N] [--scale N]
+ * Each one injects its faults, waits for the work to settle, then every invariant is checked.
+ */
+import { parseArgs } from 'node:util';
+import { resetFaults } from './client.ts';
+import { seededRandom, type Scenario } from './types.ts';
+import smoke from './s00-smoke.ts';
+
+const SCENARIOS: Scenario[] = [smoke];
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { seed: { type: 'string', default: '42' }, scale: { type: 'string', default: '1' } },
+});
+const wanted = (positionals[0] === 'run' ? positionals[1] : positionals[0]) ?? 'all';
+const chosen = wanted === 'all' ? SCENARIOS : SCENARIOS.filter((s) => wanted.split(',').includes(s.id));
+if (chosen.length === 0) {
+  console.error(`No scenario "${wanted}". Available:\n${SCENARIOS.map((s) => `  ${s.id}  ${s.title}`).join('\n')}`);
+  process.exit(2);
+}
+
+const seed = Number(values.seed);
+const results: { scenario: Scenario; ok: boolean; seconds: number }[] = [];
+for (const scenario of chosen) {
+  console.log(`\n=== ${scenario.id}. ${scenario.title} (seed ${seed})`);
+  let failures = 0;
+  const started = Date.now();
+  const check = (text: string, ok: boolean, detail?: unknown) => {
+    if (!ok) failures++;
+    console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${text}${!ok && detail !== undefined ? `\n        ${JSON.stringify(detail).slice(0, 600)}` : ''}`);
+  };
+  try {
+    await resetFaults();
+    await scenario.run({ seed, scale: Number(values.scale), random: seededRandom(seed), step: (t) => console.log(`  ..    ${t}`), check });
+  } catch (error) {
+    failures++;
+    console.log(`  FAIL  stopped early: ${error instanceof Error ? error.message : error}`);
+  } finally { await resetFaults().catch(() => {}); }
+  results.push({ scenario, ok: failures === 0, seconds: (Date.now() - started) / 1000 });
+}
+
+console.log('\n=== Summary');
+for (const r of results) console.log(`  ${r.ok ? 'PASS' : 'FAIL'}  ${r.scenario.id.padEnd(4)} ${r.seconds.toFixed(1).padStart(6)}s  ${r.scenario.title}`);
+process.exit(results.every((r) => r.ok) ? 0 : 1);

@@ -1,0 +1,68 @@
+import Docker from 'dockerode';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+/** The runner uses only the public address, as a reviewer would. The Docker socket is used only to kill and restart. */
+const BASE = process.env.BASE_URL ?? 'http://localhost:8080';
+const tokens = new Map<string, string>();
+export { sleep };
+
+export class ApiError extends Error {
+  status: number; body: any;
+  constructor(status: number, body: any, where: string) { super(`${where} -> ${status} ${JSON.stringify(body).slice(0, 300)}`); this.status = status; this.body = body; }
+}
+type Options = { as?: string; token?: string; headers?: Record<string, string> };
+
+export async function call(method: string, path: string, body?: unknown, o: Options = {}): Promise<any> {
+  const token = o.token ?? (o.as ? await login(o.as) : undefined);
+  const response = await fetch(BASE + path, {
+    method,
+    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...o.headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
+  });
+  const text = await response.text();
+  let parsed: any = text;
+  try { parsed = JSON.parse(text); } catch { /* not JSON */ }
+  if (!response.ok) throw new ApiError(response.status, parsed, `${method} ${path}`);
+  return parsed;
+}
+export const get = (path: string, o?: Options) => call('GET', path, undefined, o);
+export const post = (path: string, body: unknown = {}, o?: Options) => call('POST', path, body, o);
+
+async function login(username: string) {
+  let token = tokens.get(username);
+  if (!token) {
+    token = (await call('POST', '/api/applications/login', { username, password: process.env.DEMO_PASSWORD ?? 'demo1234' })).token as string;
+    tokens.set(username, token);
+  }
+  return token;
+}
+
+export const SIMULATORS = ['gateway', 'sms', 'whatsapp', 'department'] as const;
+export const setFaults = (sim: string, faults: object) => call('PUT', `/sim/${sim}/faults`, faults);
+export const resetFaults = () => Promise.all(SIMULATORS.map((s) => setFaults(s, {})));
+export const now = async () => new Date((await get('/api/lookup/clock')).now);
+export const advanceClock = (byMs: number) => post('/api/lookup/clock/advance', { byMs }, { as: 'controller' });
+
+export async function waitFor<T>(what: string, check: () => Promise<T | false | null | undefined>, timeoutMs = 60_000, everyMs = 200): Promise<T> {
+  const end = Date.now() + timeoutMs;
+  let last = '';
+  for (;;) {
+    try { const value = await check(); if (value) return value; } catch (error) { last = String(error); }
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}${last ? ` (${last})` : ''}`);
+    await sleep(everyMs);
+  }
+}
+
+const docker = new Docker();
+async function containers(service: string) {
+  const list = await docker.listContainers({ all: true, filters: { label: ['com.docker.compose.project=pariksha', `com.docker.compose.service=${service}`] } });
+  if (list.length === 0) throw new Error(`no container for ${service}`);
+  return list.map((c) => docker.getContainer(c.Id));
+}
+/** SIGKILL: no chance to clean up. */
+export async function kill(service: string, copies = Infinity) {
+  for (const c of (await containers(service)).slice(0, copies)) await c.kill({ signal: 'SIGKILL' }).catch(() => {});
+}
+export async function stop(service: string) { for (const c of await containers(service)) await c.stop({ t: 5 }).catch(() => {}); }
+export async function start(service: string) { for (const c of await containers(service)) await c.start().catch(() => {}); }

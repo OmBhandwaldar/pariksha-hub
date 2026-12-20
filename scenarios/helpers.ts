@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { demoKey } from '../src/shared/demo-key.ts';
-import { advanceClock, get, now, post, waitFor } from './client.ts';
+import { advanceClock, get, now, post, sleep, waitFor } from './client.ts';
 
 const DAY = 86_400_000;
 export async function createExam(name: string) {
@@ -116,3 +116,41 @@ export async function publish(revision: any) {
 }
 export const lookUp = (examId: string, a: { number: number; dob: string }) =>
   post('/api/lookup/results/lookup', { examId, applicationNo: `SRB${a.number}`, dob: a.dob });
+
+/** Logs in the way a candidate does. */
+export const candidateToken = async (a: { number: number; dob: string }) =>
+  (await post('/api/applications/candidate-login', { applicationNo: `SRB${a.number}`, dob: a.dob })).token as string;
+export const cardHistory = (examId: string): Promise<{ applicationId: string; version: number; status: string; seatVersion: number; token: string }[]> =>
+  get(`/api/admitcards/exams/${examId}/cards?limit=100000`, { as: 'controller' });
+export const checkQr = async (token: string) => (await get(`/api/lookup/verify/${token}`)).status as string;
+
+export async function makeAllCards(examId: string, count: number) {
+  await waitFor('seats to reach Admit Cards', async () => (await cardProgress(examId)).seated === count, 120_000);
+  await post(`/api/admitcards/exams/${examId}/start`, {}, { as: 'controller' });
+  return waitFor('all cards', async () => { const p = await cardProgress(examId); return p.queued === 0 && p.ready >= count && p; }, 300_000);
+}
+export const cardsInLookup = (examId: string, count: number) =>
+  waitFor('Lookup to have every card', async () => Number((await get(`/api/lookup/exams/${examId}/cards/progress`)).ready) >= count, 120_000);
+
+export const messageProgress = (examId: string) => get(`/api/notifications/exams/${examId}/progress`, { as: 'helpdesk' });
+/**
+ * Waits until everyone who should hear this news has. Once nothing is left to send, it moves the clock past
+ * the receipt deadline, so messages the vendor silently lost are found and sent the other way.
+ */
+export async function everyoneTold(examId: string, kind: string, people: number) {
+  return waitFor(`${people} people to be told (${kind})`, async () => {
+    const p = await messageProgress(examId);
+    const told = p.told.filter((t: any) => t.kind === kind);
+    const sum = (list: any[], key: string) => list.reduce((n, x) => n + x[key], 0);
+    if (sum(told, 'people') < people) return false;
+    if (sum(told.filter((t: any) => t.status !== 'pending'), 'people') >= people) return p;
+    const tries = p.tries.filter((t: any) => t.kind === kind);
+    if (tries.every((t: any) => !['queued', 'sending'].includes(t.status))) {
+      await sleep(2500);
+      await advanceClock(7 * 60_000);
+      await sleep(1000);
+    }
+    return false;
+  }, 180_000, 500);
+}
+export const vendorLedgers = async () => ({ sms: await get('/sim/sms/ledger'), whatsapp: await get('/sim/whatsapp/ledger') });

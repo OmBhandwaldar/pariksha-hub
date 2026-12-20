@@ -1,4 +1,5 @@
 import Docker from 'dockerode';
+import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 /** The runner uses only the public address, as a reviewer would. The Docker socket is used only to kill and restart. */
@@ -42,7 +43,11 @@ export const SIMULATORS = ['gateway', 'sms', 'whatsapp', 'hub', 'department'] as
 export const setFaults = (sim: string, faults: object) => call('PUT', `/sim/${sim}/faults`, faults);
 export const resetFaults = () => Promise.all(SIMULATORS.map((s) => setFaults(s, {})));
 export const now = async () => new Date((await get('/api/lookup/clock')).now);
-export const advanceClock = (byMs: number) => post('/api/lookup/clock/advance', { byMs }, { as: 'controller' });
+/** Every service picks up the new time within 200 ms, so wait a little longer than that. */
+export async function advanceClock(byMs: number) {
+  await post('/api/lookup/clock/advance', { byMs: Math.ceil(byMs) }, { as: 'controller' });
+  await sleep(400);
+}
 
 export async function waitFor<T>(what: string, check: () => Promise<T | false | null | undefined>, timeoutMs = 60_000, everyMs = 200): Promise<T> {
   const end = Date.now() + timeoutMs;
@@ -52,6 +57,26 @@ export async function waitFor<T>(what: string, check: () => Promise<T | false | 
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}${last ? ` (${last})` : ''}`);
     await sleep(everyMs);
   }
+}
+
+/** Runs a task for every item, a fixed number at a time. */
+export async function each<T, R>(items: T[], atOnce: number, task: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, async () => { while (next < items.length) { const i = next++; results[i] = await task(items[i]!, i); } }));
+  return results;
+}
+
+/** Opens a signed link. Links are signed for the address a browser uses, so inside Docker we connect to storage but keep that Host. */
+export function download(url: string): Promise<{ status: number; body: Buffer }> {
+  const { pathname, search, host } = new URL(url);
+  const at = new URL(process.env.S3_ENDPOINT ?? 'http://localhost:8333');
+  return new Promise((resolve, reject) => {
+    http.get({ hostname: at.hostname, port: at.port, path: pathname + search, headers: { host } }, (res) => {
+      const parts: Buffer[] = [];
+      res.on('data', (d) => parts.push(d)).on('end', () => resolve({ status: res.statusCode!, body: Buffer.concat(parts) }));
+    }).on('error', reject);
+  });
 }
 
 const docker = new Docker();

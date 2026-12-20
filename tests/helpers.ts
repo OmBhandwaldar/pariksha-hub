@@ -16,9 +16,14 @@ export async function testDatabase(service: ServiceName) {
   await root.connect();
   await root.query(`create database ${name}`);
   const pool = new pg.Pool({ ...admin(name), max: 10 });
+  let dropping = false;
+  // Dropping the database cuts idle connections. Any other connection error is a real problem.
+  pool.on('connect', (c) => c.on('error', (e) => { if (!dropping) throw e; }));
+  pool.on('error', (e) => { if (!dropping) throw e; });
   const db = drizzle(pool) as unknown as Db;
   await migrate(drizzle(pool), { migrationsFolder: `src/services/${service}/migrations` });
   const drop = async () => {
+    dropping = true;
     await pool.end();
     await root.query(`drop database ${name} with (force)`);
     await root.end();

@@ -1,4 +1,4 @@
-import { index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export * from '../../shared/base-schema.ts';
 
@@ -20,3 +20,37 @@ export const issuedCards = pgTable('issued_cards', {
   seatVersion: integer('seat_version').notNull(),
   objectKey: text('object_key').notNull(),
 }, (t) => [index('issued_cards_application').on(t.applicationId, t.version)]);
+
+export const resultPeople = pgTable('result_people', {
+  applicationId: text('application_id').primaryKey(),
+  examId: text('exam_id').notNull(),
+  number: integer().notNull(),
+  dob: text().notNull(),
+}, (t) => [uniqueIndex('result_people_number').on(t.examId, t.number)]);
+
+/** A published result, or one waiting behind its publication time. Held is final for that revision. */
+export const resultRevisions = pgTable('result_revisions', {
+  revisionId: text('revision_id').primaryKey(),
+  examId: text('exam_id').notNull(),
+  number: integer(),
+  publishAt: timestamp('publish_at', { withTimezone: true }),
+  reason: text(),
+  count: integer(),
+  checksum: text(),
+  keyRelease: integer('key_release'),
+  normalisationVersion: integer('normalisation_version'),
+  parameters: jsonb(),
+  state: text({ enum: ['loading', 'loaded', 'held'] }).notNull().default('loading'),
+}, (t) => [index('result_revisions_exam').on(t.examId)]);
+
+export const resultRows = pgTable('result_rows', {
+  revisionId: text('revision_id').notNull(),
+  applicationId: text('application_id').notNull(),
+  rank: integer().notNull(),
+  marks: text().notNull(),
+  post: text(),
+  postTitle: text('post_title'),
+  department: text(),
+  score: jsonb().$type<{ sheetKey: string; shift: number; quarters: number; correct: number; wrong: number; blank: number; dropped: number; previousQuarters: number | null; changes: unknown[] }>().notNull(),
+  selectionCode: text('selection_code').unique(),
+}, (t) => [primaryKey({ columns: [t.revisionId, t.applicationId] })]);

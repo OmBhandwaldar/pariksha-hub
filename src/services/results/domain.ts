@@ -208,10 +208,11 @@ export class Results {
   /** Lookup gets the whole list early and keeps it locked until the minute. */
   async #sendToLookup(tx: Tx, r: Revision) {
     const base = { examId: r.examId, revisionId: r.id };
+    const [n] = await tx.select().from(normalisations).where(and(eq(normalisations.examId, r.examId), eq(normalisations.version, r.normalisationVersion)));
     const titles = new Map(r.postsUsed.map((p) => [p.code, p]));
     await emit(tx, {
       type: 'RevisionApproved', aggregateId: r.id, aggregateVersion: r.number!, occurredAt: this.#now(),
-      data: { ...base, number: r.number, publishAt: r.publishAt!.toISOString(), reason: r.reason, count: r.candidates, checksum: r.checksum, keyRelease: r.keyRelease, normalisationVersion: r.normalisationVersion },
+      data: { ...base, number: r.number, publishAt: r.publishAt!.toISOString(), reason: r.reason, count: r.candidates, checksum: r.checksum, keyRelease: r.keyRelease, normalisationVersion: r.normalisationVersion, parameters: n!.parameters },
     });
     const rows = await tx.select().from(revisionRows).where(eq(revisionRows.revisionId, r.id)).orderBy(revisionRows.rank);
     const groups = Array.from({ length: Math.ceil(rows.length / ROWS_PER_EVENT) }, (_, i) => rows.slice(i * ROWS_PER_EVENT, (i + 1) * ROWS_PER_EVENT));

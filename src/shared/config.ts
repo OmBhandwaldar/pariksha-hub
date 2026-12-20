@@ -19,6 +19,9 @@ export const config = {
   s3Secret: env('S3_SECRET', 'demo-only-s3-secret'),
   jwtSecret: env('JWT_SECRET', 'demo-only-jwt-secret-change-me'),
   idHashSecret: env('ID_HASH_SECRET', 'demo-only-id-hash-secret'),
+  cardSecret: env('CARD_SECRET', 'demo-only-card-secret'),
+  /** The address printed in QR codes. */
+  publicUrl: env('PUBLIC_URL', 'http://localhost:8080'),
   gatewayUrl: env('GATEWAY_URL', 'http://localhost:8080/sim/gateway'),
   gatewayCallbackUrl: env('GATEWAY_CALLBACK_URL', 'http://payments:3000/gateway/callback'),
   gatewaySecret: env('GATEWAY_SECRET', 'demo-only-gateway-secret'),

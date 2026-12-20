@@ -27,7 +27,8 @@ How this would run for a real exam, what happens on its two busiest days, and wh
 | Events taken in by one Lookup | 1,500 to 3,000 a second | 5 to 10 minutes for 9 lakh new cards |
 | SMS | 90 a second (our limit; the vendor allows 100) | 1.2 lakh in 22 minutes |
 | WhatsApp | about 780 a second | 7.8 lakh in 17 minutes |
-| Result lookups | <!-- LOOKUPS --> |
+| Result lookups, one Lookup | 1,700 to 2,700 a second for new people; 9,400 for repeated ones | see [result day](#result-day) |
+| Result lookups, three copies | 2,500 to 4,200 a second for new people; 14,600 for repeated ones | |
 
 ## The set-up we would deploy
 
@@ -74,7 +75,25 @@ Applications, Payments, Allocation, Admit Cards, Scoring and Results can **all b
 
 `docker compose run --rm load` puts 9 lakh results into Lookup's database and sends requests along the same path a candidate's would take.
 
-<!-- LOADTABLE -->
+| Who is asking | Connections | 1 copy: answers a second | 1 copy: 50% / 99% within | 3 copies: answers a second | 3 copies: 50% / 99% within |
+|---|---|---|---|---|---|
+| Each person for the first time | 10 | 2,187 | 4 / 12 ms | 1,634 | 3 / 40 ms |
+| Each person for the first time | 50 | 1,814 | 22 / 149 ms | 3,368 | 9 / 87 ms |
+| Each person for the first time | 100 | 2,671 | 34 / 91 ms | 3,418 | 15 / 148 ms |
+| Each person for the first time | 200 | 1,652 | 96 / 436 ms | 2,476 | 65 / 360 ms |
+| Each person for the first time | 400 | 2,392 | 149 / 977 ms | 4,248 | 52 / 381 ms |
+| Each person for the first time | 800 | 2,414 | 255 / 1918 ms | 3,428 | 128 / 1253 ms |
+| The same 2,000 people again | 200 | 9,387 | 16 / 93 ms | 14,570 | 10 / 73 ms |
+| Everyone refreshing before the minute | 200 | 10,159 | 15 / 42 ms | 17,981 | 6 / 59 ms |
+
+**No errors** in either run. "For the first time" is the worst case: nearly every answer has to come from PostgreSQL. "Again" is answered by Redis. Numbers move by about a third between runs, because the laptop is shared with everything else.
+
+**Where it starts to struggle**
+
+- **One copy is enough for the average (556 a second), not for the first minutes (5,600).** It reaches its limit at about 2,000 to 2,700 new people a second. Beyond that, more connections bring no more answers, only longer waits: with 800 connections, 1% wait about 2 seconds.
+- **Three copies gave about 1.5 times as much, not 3 times.** Each was at 70 to 83% of a core and PostgreSQL used 1.2 cores, all on one laptop with the load generator. So this does not show that six copies will do 5,600; it has to be tried on separate machines.
+- **The cache matters more than the number of copies:** it answers about 4 times as many. So we would fill it for everyone before the minute. It is still locked by the clock, so nothing can be seen early. At 1 to 2 KB each, 9 lakh results need 1 to 2 GB. **This is not built yet.**
+- **Waiting people are cheap:** one copy told 10,000 people a second "not published".
 
 ## What breaks first
 

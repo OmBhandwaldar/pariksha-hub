@@ -226,7 +226,38 @@ Other additions: **Zod** (one definition checks requests and events), **decimal.
 
 ## Which scenarios pass
 
-<!-- RESULTS -->
+Run on 20 December 2026 in a **fresh clone** with an uncached build and empty volumes: first with seed 42, then again with seed 7 and extra workers (3 scoring, 3 cards-bulk, 3 scan, 2 SMS).
+
+| # | Scenario | Seed 42 | Seed 7, more workers |
+|---|---|---|---|
+| 1 | Gateway times out, then sends the success callback twice, one an hour late | Pass | Pass |
+| 2 | Allocation: no centre overfilled, every need met, a rerun is identical | Pass | Pass |
+| 3 | A centre with about 900 candidates cancels: only they move, get new cards and hear once | Pass | Pass |
+| 4 | Admit cards: a worker is killed halfway; no gaps and no duplicates | Pass | Pass |
+| 5 | A new photo during the bulk run: only that card is remade, ahead of the queue | Pass | Pass |
+| 6 | Thousands ask for admit cards while they are still being made | Pass | Pass |
+| 7 | Uploads: one hub breaks halfway and resumes; another sends the same batch twice | Pass | Pass |
+| 8 | Sheets a machine cannot read go to people; only the final ranking waits for them | Pass | Pass |
+| 9 | Hundreds of paid objections: upheld ones are refunded exactly once, the rest are not | Pass | Pass |
+| 10 | Revised key changes 3 answers and drops 1 question; everyone is re-scored and told why | Pass | Pass |
+| 11 | The scoring worker is killed halfway through re-scoring, and a newer key arrives meanwhile | Pass | **FAIL**, then pass ¹ |
+| 12 | Results open at the exact minute for everyone, with the scoring services stopped | Pass | Pass |
+| 13 | The SMS vendor is slow and silently loses messages: everyone is still told, nobody twice | Pass | Pass |
+| 14 | One shift's normalisation was wrong: a corrected revision, and every affected department hears, even one that is down for a day | Pass | Pass |
+| 15 | Attendance arrives hours late and out of order; a sheet for an absent candidate is flagged, not scored | Pass | Pass |
+| 16 | A corrupt image is set aside, staff are told, and everything behind it carries on | Pass | Pass |
+| 17 | SeatAssigned changes shape: old and new writers and readers run side by side | Pass | Pass |
+| 18 | The merit list is deleted and rebuilt from history, and matches the published one exactly | Pass | Pass |
+| h1 | Every component is killed in turn during one whole exam | Pass | not run |
+| h2 | While cards are being made: a centre cancels, another loses a few seats, photos change, all at once | Pass | not run |
+| h3 | Marks change after approval but before the minute; then Redis and the broker go down | Pass | not run |
+| h4 | Lookup loses everything it knows and is rebuilt from the other services' history | Pass | not run |
+
+After each scenario, the runner also checks every invariant that applies to its exam. All held in every run above.
+
+¹ With three workers, all 3,000 sheets were scored before the scenario could kill a worker, so the crash it should test did not happen. The marks were right. We changed the scenario to release another key and try again, and it then passed with one worker and with three (seeds 7, 8 and 9).
+
+**Size matters when reading this table.** The scenarios use hundreds to about 3,000 people, not 9 lakh, so they prove correct behaviour, not speed at full size. `--scale` makes them larger. What was tried at full size is under [limits](#known-bugs-and-limits).
 
 ## How it is tested
 
@@ -265,7 +296,7 @@ No known failing scenario. What we know is missing or weak:
 - **A QR check can be a moment behind** a cancellation, until the event arrives.
 - **If a seat changes and attendance or a sheet for the new shift arrives within the same moment,** before Scoring hears of the change, it is not guessed at: the attendance record is returned as refused, to be sent again, and the sheet goes to a person.
 - **`ApplicationConfirmed` carries name, phone and date of birth to several services,** and the outbox keeps it. Real use needs a retention rule and encryption of those fields.
-- **Scenarios run scaled down,** with hundreds to thousands of people. Three parts were tried at full size: the allocation and merit calculations (`tests/full-size.test.ts`) and result lookups with 9 lakh rows. Nobody has run the whole chain with 9 lakh.
+- **Scenarios run scaled down.** Three parts were tried at full size: the allocation and merit calculations (`tests/full-size.test.ts`) and result lookups with 9 lakh rows. Nobody has run the whole chain with 9 lakh.
 - **The sheet reader reads only our generated sheets.** It does not straighten photos. Real scans need a proper mark-reading engine in the same place.
 - **Staff accounts are fixed demo accounts,** and login tokens cannot be withdrawn before they expire.
 - **The result page needs only application number and date of birth.** Five wrong tries a minute per number slows guessing, but a one-time code would be stronger.

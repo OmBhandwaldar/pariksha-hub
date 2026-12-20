@@ -138,15 +138,19 @@ export const messageProgress = (examId: string) => get(`/api/notifications/exams
  * the receipt deadline, so messages the vendor silently lost are found and sent the other way.
  */
 export async function everyoneTold(examId: string, kind: string, people: number) {
+  let last = '';
   return waitFor(`${people} people to be told (${kind})`, async () => {
     const p = await messageProgress(examId);
     const told = p.told.filter((t: any) => t.kind === kind);
     const sum = (list: any[], key: string) => list.reduce((n, x) => n + x[key], 0);
     if (sum(told, 'people') < people) return false;
     if (sum(told.filter((t: any) => t.status !== 'pending'), 'people') >= people) return p;
-    const tries = p.tries.filter((t: any) => t.kind === kind);
-    if (tries.every((t: any) => !['queued', 'sending'].includes(t.status))) {
-      await sleep(2500);
+    // Nothing more will happen until time passes. A message whose worker was killed in mid-call stays "sending" until then.
+    const tries = JSON.stringify(p.tries.filter((t: any) => t.kind === kind));
+    const settled = tries === last && !p.tries.some((t: any) => t.kind === kind && t.status === 'queued');
+    last = tries;
+    if (settled) {
+      await sleep(3000);
       await advanceClock(7 * 60_000);
       await sleep(1000);
     }

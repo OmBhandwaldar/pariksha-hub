@@ -23,6 +23,7 @@ export function routes(app: Express, allocation: Allocation) {
   });
   app.post('/runs/:runId/verify', staff, async (req, res) => { res.json(await allocation.verifyRun(id.parse(req.params.runId))); });
   app.get('/exams/:examId/summary', allow('controller', 'approver', 'helpdesk'), async (req, res) => { res.json(await allocation.summary(id.parse(req.params.examId))); });
+  app.get('/exams/:examId/seat-event-versions', staff, async (req, res) => { res.json(await allocation.seatEventVersions(id.parse(req.params.examId))); });
   app.get('/exams/:examId/seated', allow('controller', 'scanner', 'helpdesk'), async (req, res) => {
     const { after, limit } = z.object({ after: z.coerce.number().int().default(0), limit: z.coerce.number().int().min(1).max(10_000).default(1000) }).parse(req.query);
     res.json(await allocation.seated(id.parse(req.params.examId), after, limit));

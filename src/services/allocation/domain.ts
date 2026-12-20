@@ -211,6 +211,12 @@ export class Allocation {
     return { candidates: Object.fromEntries(byStatus.map((s) => [s.status, s.candidates])), rooms, needsNotMet: wrongSeat!.n, lastRun: last ?? null };
   }
 
+  /** Which shapes of SeatAssigned went out for an exam, to watch an upgrade in progress. */
+  async seatEventVersions(examId: string) {
+    const { rows } = await this.#db.execute<{ version: string; n: number }>(sql`select envelope->>'version' as version, count(*)::int as n from outbox where destination = 'SeatAssigned' and envelope->'data'->>'examId' = ${examId} group by 1`);
+    return Object.fromEntries(rows.map((r) => [r.version, r.n]));
+  }
+
   async seatOf(applicationId: string) {
     const [c] = await this.#db.select().from(candidates).where(eq(candidates.applicationId, applicationId));
     if (!c) throw new HttpError(404, 'not_found', 'Not found');

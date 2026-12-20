@@ -19,7 +19,7 @@ The submission is judged first on **correctness under failure**, then architectu
 | React + Vite; Node.js + Express + TypeScript; PostgreSQL; Redis | Required by the brief |
 | Drizzle with SQL migrations | Closer control than Prisma over row locks, partial unique indexes and bulk inserts |
 | RabbitMQ (quorum queues) | We need job queues: acknowledgement, delayed retry, dead-letter, limited in-flight work. Kafka's replay is covered by events kept in Postgres |
-| MinIO, pinned version | S3-compatible and local |
+| SeaweedFS, pinned version | S3-compatible, open source, one container. MinIO was the first choice, but its public images can no longer be pulled, so a fresh clone would fail |
 | nginx | Serves the UI and gives every API one address |
 | Zod | One definition for request and event shapes |
 | decimal.js | Exact, repeatable rounding in normalisation |
@@ -63,7 +63,7 @@ A test fails the build if one service imports another's code. Each service has i
 
 **Simulators:** payment gateway, SMS vendor, WhatsApp vendor, scanning hub, department. Each has a documented `/faults` endpoint and keeps its own ledger of what really happened, so tests check the outside world and not just our records.
 
-**Data stores:** main Postgres (7 databases), a second Postgres for Lookup only, Redis with persistence, RabbitMQ, MinIO.
+**Data stores:** main Postgres (7 databases), a second Postgres for Lookup only, Redis with persistence, RabbitMQ, SeaweedFS.
 
 ## 4. Shared mechanisms
 

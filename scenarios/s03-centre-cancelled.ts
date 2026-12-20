@@ -8,7 +8,7 @@ export default {
   async run({ seed, scale, random, step, check }) {
     const count = Math.round(2700 * scale);
     const examId = await createExam('Scenario 3');
-    await addCentres(examId, { centres: 6, districts: 3, seatsPerShift: Math.ceil((count * 1.9) / 18), random });
+    await addCentres(examId, { centres: 3, districts: 3, seatsPerShift: Math.ceil((count * 1.9) / 9), random });
     await addApplicants(examId, count, seed, { districts: 3 });
     await allocateSeats(examId, seed);
     await makeAllCards(examId, count);

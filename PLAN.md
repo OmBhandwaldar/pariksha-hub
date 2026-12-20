@@ -170,10 +170,10 @@ Write one failing test, then just enough code to pass, then repeat.
 Times are targets. **Documents start at 2:00 pm whatever is unfinished.**
 
 ### Phase 0: Base (10:30 to 11:00)
-- [ ] Save `PLAN.md`, start git, add `.gitignore`, `.env.example`, Dockerfile and Compose file
-- [ ] Migrations, outbox, inbox, retries, dead-letter queue, clock, trace, audit, login
-- [ ] Five simulators with fault switches and ledgers
-- [ ] Scenario runner skeleton and container kill control
+- [x] Save `PLAN.md`, start git, add `.gitignore`, `.env.example`, Dockerfile and Compose file
+- [x] Migrations, outbox, inbox, retries, dead-letter queue, clock, trace, audit, login
+- [x] Five simulators with fault switches and ledgers
+- [x] Scenario runner skeleton and container kill control
 
 **Done when:** one command starts everything; an event survives a crash between save and publish; a duplicate has one effect.
 
@@ -209,19 +209,19 @@ Also: random sequence tests and a plain UI for candidate, staff, helpdesk, depar
 **Done when:** all pass, and Lookup works with every other service stopped.
 
 ### Phase 3: Outstanding and extras (1:15 to 2:00)
-1. [ ] Two-person approval and missing-sheet check
-2. [ ] 14: corrected revision; department down for a day still gets every alert
-3. [ ] 18: merit list deleted, rebuilt from stored events, same checksum
-4. [ ] 15: late, out-of-order attendance
-5. [ ] 17: old and new event versions side by side
-6. [ ] Trace command
-7. [ ] Hostile set: gaps 2, 3, 5, 6 and 9 from the gap review, plus killing each container in turn
+1. [x] Two-person approval and missing-sheet check
+2. [x] 14: corrected revision; department down for a day still gets every alert
+3. [x] 18: merit list deleted, rebuilt from stored events, same checksum
+4. [x] 15: late, out-of-order attendance
+5. [x] 17: old and new event versions side by side
+6. [x] Trace command
+7. [x] Hostile set: gaps 2, 3, 5, 6 and 9 from the gap review, plus killing each container in turn
 
 ### Phase 4: Proof and documents (2:00 to 2:45)
-- [ ] Load test of result lookups: real numbers and where it starts to struggle
-- [ ] README, `solution.md`, `openapi.yaml`, `events.md`, `operations.md`
-- [ ] Scenario pass/fail table copied from a real run, including failures
-- [ ] Fresh clone on clean volumes; check for secrets and personal data
+- [x] Load test of result lookups: real numbers and where it starts to struggle
+- [x] README, `solution.md`, `openapi.yaml`, `events.md`, `operations.md`
+- [x] Scenario pass/fail table copied from a real run, including failures
+- [x] Fresh clone on clean volumes; check for secrets and personal data
 
 ### Phase 5: Review and submit (2:45 to 4:30)
 - [ ] 2:45 to 3:45: code walkthrough; author runs scenarios and changes something by hand

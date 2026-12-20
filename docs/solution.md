@@ -232,7 +232,7 @@ Run on 20 December 2026 in a **fresh clone** with an uncached build and empty vo
 |---|---|---|---|
 | 1 | Gateway times out, then sends the success callback twice, one an hour late | Pass | Pass |
 | 2 | Allocation: no centre overfilled, every need met, a rerun is identical | Pass | Pass |
-| 3 | A centre with about 900 candidates cancels: only they move, get new cards and hear once | Pass | Pass |
+| 3 | A centre with about 900 candidates cancels: only they move, get new cards and hear once | Pass ² | Pass ² |
 | 4 | Admit cards: a worker is killed halfway; no gaps and no duplicates | Pass | Pass |
 | 5 | A new photo during the bulk run: only that card is remade, ahead of the queue | Pass | Pass |
 | 6 | Thousands ask for admit cards while they are still being made | Pass | Pass |
@@ -256,6 +256,8 @@ Run on 20 December 2026 in a **fresh clone** with an uncached build and empty vo
 After each scenario, the runner also checks every invariant that applies to its exam. All held in every run above.
 
 ¹ With three workers, all 3,000 sheets were scored before the scenario could kill a worker, so the crash it should test did not happen. The marks were right. We changed the scenario to release another key and try again, and it then passed with one worker and with three (seeds 7, 8 and 9).
+
+² In those two runs the centre had about 500 people. We then changed the scenario to match the brief, and it passed again with 918 people (seed 42) and 907 (seed 7).
 
 **Size matters when reading this table.** The scenarios use hundreds to about 3,000 people, not 9 lakh, so they prove correct behaviour, not speed at full size. `--scale` makes them larger. What was tried at full size is under [limits](#known-bugs-and-limits).
 

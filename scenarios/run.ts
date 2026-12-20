@@ -28,12 +28,13 @@ import rebuild from './s18-rebuild.ts';
 import killEverything from './h1-kill-everything.ts';
 import everythingChanges from './h2-everything-changes.ts';
 import lateChange from './h3-late-change.ts';
+import lookupLost from './h4-lookup-lost.ts';
 import { printTrace, trace } from './trace.ts';
 import { checkInvariants } from './invariants.ts';
 
 const SCENARIOS: Scenario[] = [smoke, payment, allocation, centreCancelled, cardsCrash, photo, downloads, uploads, review, objections, revisedKey, scoringCrash, resultMinute, messages, correction, attendance, corrupt, versions, rebuild];
 /** Failures the brief does not list. Run with: run hostile */
-const HOSTILE: Scenario[] = [killEverything, everythingChanges, lateChange];
+const HOSTILE: Scenario[] = [killEverything, everythingChanges, lateChange, lookupLost];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

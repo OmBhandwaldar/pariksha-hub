@@ -139,7 +139,7 @@ export class Payments {
       const [source] = await tx.select({ fee: fees }).from(orders).innerJoin(fees, eq(fees.id, orders.feeId)).where(eq(orders.id, refund.orderId));
       await emit(tx, {
         type: 'RefundCompleted', aggregateId: refund.id, occurredAt: this.#now(),
-        data: { purpose: source!.fee.purpose, referenceId: source!.fee.referenceId, applicationId: source!.fee.applicationId, amountPaise: refund.amountPaise, reason: refund.reason },
+        data: { purpose: source!.fee.purpose, referenceId: source!.fee.referenceId, applicationId: source!.fee.applicationId, examId: source!.fee.examId, amountPaise: refund.amountPaise, reason: refund.reason },
       });
     });
   }

@@ -1,0 +1,75 @@
+name: pariksha
+
+# Demo-only credentials. Override any of them in a .env file; see .env.example.
+x-env: &env
+  PG_HOST: postgres
+  PG_LOOKUP_HOST: postgres-lookup
+  PG_ADMIN_PASSWORD: ${PG_ADMIN_PASSWORD:-demo-only-postgres}
+  SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:-demo-only-service}
+  REDIS_URL: redis://redis:6379
+  RABBIT_URL: amqp://pariksha:${RABBIT_PASSWORD:-demo-only-rabbit}@rabbitmq:5672
+  S3_ENDPOINT: http://storage:8333
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8333}
+  S3_SECRET: ${S3_SECRET:-demo-only-s3-secret}
+  JWT_SECRET: ${JWT_SECRET:-demo-only-jwt-secret-change-me}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment: { POSTGRES_PASSWORD: "${PG_ADMIN_PASSWORD:-demo-only-postgres}" }
+  command: postgres -c max_connections=300 -c shared_buffers=256MB
+  restart: unless-stopped
+  healthcheck: { test: pg_isready -U postgres, interval: 2s, timeout: 3s, retries: 30 }
+
+services:
+  postgres:
+    <<: *postgres
+    volumes: [postgres:/var/lib/postgresql/data]
+  postgres-lookup:
+    <<: *postgres
+    volumes: [postgres-lookup:/var/lib/postgresql/data]
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --appendfsync everysec
+    restart: unless-stopped
+    volumes: [redis:/data]
+    healthcheck: { test: redis-cli ping, interval: 2s, timeout: 3s, retries: 30 }
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    # A fixed hostname keeps queue data across restarts.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: pariksha
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-demo-only-rabbit}
+    restart: unless-stopped
+    volumes: [rabbitmq:/var/lib/rabbitmq]
+    healthcheck: { test: rabbitmq-diagnostics -q check_port_connectivity, interval: 5s, timeout: 10s, retries: 30 }
+  storage:
+    image: chrislusf/seaweedfs:4.58
+    command: server -dir=/data -s3 -s3.config=/etc/s3.json -volume.max=50 -master.volumeSizeLimitMB=256
+    restart: unless-stopped
+    ports: ["8333:8333"]
+    volumes: [storage:/data]
+    configs: [{ source: s3, target: /etc/s3.json }]
+
+  migrate:
+    build: .
+    image: pariksha-hub
+    command: node src/migrate.ts
+    environment: *env
+    depends_on:
+      postgres: { condition: service_healthy }
+      postgres-lookup: { condition: service_healthy }
+      storage: { condition: service_started }
+
+configs:
+  s3:
+    content: |
+      {"identities":[{"name":"pariksha","credentials":[{"accessKey":"pariksha","secretKey":"${S3_SECRET:-demo-only-s3-secret}"}],"actions":["Admin","Read","Write","List"]}]}
+
+volumes:
+  postgres:
+  postgres-lookup:
+  redis:
+  rabbitmq:
+  storage:

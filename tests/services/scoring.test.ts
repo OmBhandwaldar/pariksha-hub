@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { routes } from '../../src/services/scoring/api.ts';
 import { handlers } from '../../src/services/scoring/consumers.ts';
 import { Scoring } from '../../src/services/scoring/domain.ts';
+import { Objections } from '../../src/services/scoring/objections.ts';
 import { drawSheet } from '../../src/shared/sheet-image.ts';
 import { startHarness } from './harness.ts';
 
@@ -17,7 +18,8 @@ let nextNo = 200000;
 beforeAll(async () => {
   h = await startHarness('scoring', (db, now) => {
     scoring = new Scoring(db, { put: async (k, b) => { files.set(k, b); }, get: async (k) => files.get(k)!, link: async (k) => `link:${k}` }, now);
-    return { routes: (app) => routes(app, db, scoring), handlers: handlers(scoring) };
+    const objections = new Objections(db, now);
+    return { routes: (app) => routes(app, scoring, objections), handlers: handlers(scoring, objections) };
   });
 });
 afterAll(() => h.close());
@@ -212,4 +214,43 @@ test('a key released while sheets are still being read misses none of them', asy
     await work();
     expect(await readiness(examId)).toMatchObject({ accepted: 24, scored: 24, release: { status: 'complete' } });
   }
+});
+
+const controller = { subject: 'controller', role: 'controller' as const };
+const object = (examId: string, p: Person, question: number) => h.request('POST', `/exams/${examId}/objections`, { as: { subject: p.id, role: 'candidate' }, body: { question, claim: 'B is also correct' } });
+const decide = (examId: string, shift: number, question: number, outcome: string) => h.request('POST', `/exams/${examId}/objections/decide`, { as: expert, body: { shift, question, outcome, reason: 'Decided by the panel' } });
+async function openObjections(n: number) {
+  const e = await exam(n);
+  await release(e.examId, 'provisional', 'A');
+  await h.request('PUT', `/exams/${e.examId}/objection-window`, { as: controller, body: { closesAt: new Date(h.now().getTime() + 3_600_000).toISOString() } });
+  return e;
+}
+
+test('ten clicks file one objection, and one decision covers everyone who objected to that question', async () => {
+  const { examId, people } = await openObjections(6);
+  const [a, , , b] = people as [Person, Person, Person, Person];
+  const clicks = await Promise.all(Array.from({ length: 10 }, () => object(examId, a, 7)));
+  expect(new Set(clicks.map((c) => c.body.id)).size).toBe(1);
+  await object(examId, b, 7);
+  await object(examId, b, 9);
+  expect((await h.published('ObjectionFiled')).filter((e) => e.data.examId === examId)).toHaveLength(3);
+
+  expect((await decide(examId, 1, 7, 'upheld')).status).toBe(409);
+  h.advance(3_600_001);
+  expect((await object(examId, a, 8)).status).toBe(409);
+  expect((await decide(examId, 1, 7, 'upheld')).body).toEqual({ decided: 2 });
+  await decide(examId, 1, 7, 'upheld');
+  expect((await decide(examId, 1, 7, 'rejected')).status).toBe(409);
+  await decide(examId, 1, 9, 'rejected');
+  expect((await h.published('ObjectionUpheld')).filter((e) => e.data.examId === examId).map((e) => e.data.question)).toEqual([7, 7]);
+});
+
+test('payment news reaches the right objection, in any order', async () => {
+  const { examId, people: [p] } = await openObjections(3);
+  const { body } = await object(examId, p!, 3);
+  await h.deliver('RefundCompleted', { purpose: 'objection', referenceId: body.id, reason: 'objection_upheld' });
+  await h.deliver('PaymentConfirmed', { purpose: 'objection', referenceId: body.id });
+  await h.deliver('FeeExpired', { purpose: 'objection', referenceId: body.id });
+  const mine = (await h.request('GET', `/exams/${examId}/my-objections`, { as: { subject: p!.id, role: 'candidate' } })).body;
+  expect(mine).toMatchObject([{ payment: 'paid', refunded: true }]);
 });

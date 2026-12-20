@@ -15,6 +15,13 @@
       "when": 1797744196584,
       "tag": "0001_sheets_keys_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797745308638,
+      "tag": "0002_objections",
+      "breakpoints": true
     }
   ]
 }

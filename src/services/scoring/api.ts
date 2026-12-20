@@ -1,8 +1,8 @@
 import type { Express } from 'express';
 import { z } from 'zod';
 import { allow, userOf } from '../../shared/auth.ts';
-import type { Db } from '../../shared/db.ts';
 import type { Scoring } from './domain.ts';
+import type { Objections } from './objections.ts';
 
 const id = z.uuid();
 const serial = z.string().regex(/^[\w-]{1,40}$/);
@@ -15,7 +15,10 @@ const resolution = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reject') }), z.object({ action: z.literal('use_new') }),
 ]);
 
-export function routes(app: Express, _db: Db, scoring: Scoring) {
+const objection = z.object({ question: z.number().int().min(1).max(150), claim: z.string().trim().min(3).max(1000) });
+const decision = z.object({ shift: z.number().int(), question: z.number().int().min(1).max(150), outcome: z.enum(['upheld', 'rejected']), reason: z.string().trim().min(5).max(500) });
+
+export function routes(app: Express, scoring: Scoring, objections: Objections) {
   const hub = allow('scanner', 'controller');
   app.post('/exams/:examId/batches', hub, async (req, res) => {
     const b = batch.parse(req.body);
@@ -44,4 +47,26 @@ export function routes(app: Express, _db: Db, scoring: Scoring) {
   app.get('/exams/:examId/readiness', staff, async (req, res) => { res.json(await scoring.readiness(id.parse(req.params.examId))); });
   app.get('/exams/:examId/releases', staff, async (req, res) => { res.json(await scoring.scoreCounts(id.parse(req.params.examId))); });
   app.get('/exams/:examId/sheets/:applicationId', reader, async (req, res) => { res.json(await scoring.sheetOf(id.parse(req.params.applicationId))); });
+
+  app.put('/exams/:examId/objection-window', allow('controller'), async (req, res) => {
+    const { closesAt } = z.object({ closesAt: z.coerce.date() }).parse(req.body);
+    res.json(await objections.openWindow(id.parse(req.params.examId), closesAt, userOf(req).subject));
+  });
+  app.post('/exams/:examId/objections', allow('candidate'), async (req, res) => {
+    const examId = id.parse(req.params.examId);
+    const applicationId = userOf(req).subject;
+    const wanted = objection.parse(req.body);
+    await objections.file(examId, [{ applicationId, ...wanted }]);
+    res.status(201).json((await objections.mine(examId, applicationId)).find((o) => o.question === wanted.question));
+  });
+  /** Files many made-up objections at once, through the same path as a real one. */
+  app.post('/exams/:examId/demo-objections', allow('controller'), async (req, res) => {
+    const list = z.array(objection.extend({ applicationId: id })).min(1).max(5000).parse(req.body);
+    res.status(201).json((await objections.file(id.parse(req.params.examId), list)).map((o) => ({ id: o.id, applicationId: o.applicationId, shift: o.shift, question: o.question })));
+  });
+  app.get('/exams/:examId/my-objections', allow('candidate'), async (req, res) => { res.json(await objections.mine(id.parse(req.params.examId), userOf(req).subject)); });
+  app.get('/exams/:examId/objections', allow('expert', 'controller', 'finance'), async (req, res) => { res.json(await objections.summary(id.parse(req.params.examId))); });
+  app.post('/exams/:examId/objections/decide', allow('expert'), async (req, res) => {
+    res.json(await objections.decide(id.parse(req.params.examId), decision.parse(req.body), userOf(req).subject));
+  });
 }

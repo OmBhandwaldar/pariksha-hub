@@ -102,3 +102,23 @@ export const scores = pgTable('scores', {
   voided: boolean().notNull().default(false),
   changes: jsonb().$type<Change[]>().notNull(),
 }, (t) => [primaryKey({ name: 'one_score_per_sheet_and_key', columns: [t.sheetId, t.releaseId] }), index('scores_release').on(t.releaseId)]);
+
+export const objectionWindows = pgTable('objection_windows', {
+  examId: uuid('exam_id').primaryKey(),
+  closesAt: at('closes_at').notNull(),
+});
+
+/** One per candidate per question. Payment and decision are separate facts, because either can arrive first. */
+export const objections = pgTable('objections', {
+  id: uuid().primaryKey(),
+  examId: uuid('exam_id').notNull(),
+  applicationId: uuid('application_id').notNull(),
+  shift: integer().notNull(),
+  question: integer().notNull(),
+  claim: text().notNull(),
+  payment: text({ enum: ['awaiting', 'paid', 'lapsed'] }).notNull().default('awaiting'),
+  decision: text({ enum: ['upheld', 'rejected'] }),
+  decisionReason: text('decision_reason'),
+  refunded: boolean().notNull().default(false),
+  filedAt: at('filed_at').notNull(),
+}, (t) => [unique('one_objection_per_question').on(t.applicationId, t.question), index('objections_question').on(t.examId, t.shift, t.question)]);

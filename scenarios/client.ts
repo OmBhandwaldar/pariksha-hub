@@ -107,9 +107,9 @@ async function containers(service: string) {
   if (list.length === 0) throw new Error(`no container for ${service}`);
   return list.map((c) => docker.getContainer(c.Id));
 }
-/** SIGKILL: no chance to clean up. */
+/** SIGKILL: no chance to clean up. All copies die at the same moment. */
 export async function kill(service: string, copies = Infinity) {
-  for (const c of (await containers(service)).slice(0, copies)) await c.kill({ signal: 'SIGKILL' }).catch(() => {});
+  await Promise.all((await containers(service)).slice(0, copies).map((c) => c.kill({ signal: 'SIGKILL' }).catch(() => {})));
 }
 export async function stop(service: string) { for (const c of await containers(service)) await c.stop({ t: 5 }).catch(() => {}); }
 export async function start(service: string) { for (const c of await containers(service)) await c.start().catch(() => {}); }

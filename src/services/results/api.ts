@@ -5,9 +5,10 @@ import type { Results } from './domain.ts';
 
 const id = z.uuid();
 const reason = z.string().trim().min(5).max(500);
-const decimal = z.string().regex(/^-?\d{1,6}(\.\d{1,30})?$/);
+const decimal = z.string().regex(/^-?\d{1,6}(\.\d{1,45})?$/);
+const spread = z.string().regex(/^\d{1,6}(\.\d{1,45})?$/);
 const postList = z.object({ posts: z.array(z.object({ code: z.string().max(20), title: z.string().max(100), department: z.string().regex(/^[A-Z0-9]{1,20}$/), vacancies: z.number().int().min(0) })).min(1).max(1000) });
-const correction = z.object({ reason, shifts: z.record(z.string().regex(/^\d$/), z.object({ mean: decimal, sd: decimal })).optional() });
+const correction = z.object({ reason, shifts: z.record(z.string().regex(/^\d$/), z.object({ mean: decimal, sd: spread })).optional() });
 
 export function routes(app: Express, results: Results) {
   const controller = allow('controller');

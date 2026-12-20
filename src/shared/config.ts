@@ -18,6 +18,10 @@ export const config = {
   s3Key: env('S3_KEY', 'pariksha'),
   s3Secret: env('S3_SECRET', 'demo-only-s3-secret'),
   jwtSecret: env('JWT_SECRET', 'demo-only-jwt-secret-change-me'),
+  gatewaySecret: env('GATEWAY_SECRET', 'demo-only-gateway-secret'),
+  vendorSecret: env('VENDOR_SECRET', 'demo-only-vendor-secret'),
+  /** Each department's own secret is derived from this one. */
+  departmentSecret: env('DEPARTMENT_SECRET', 'demo-only-department-secret'),
   port: Number(env('PORT', '3000')),
   logLevel: env('LOG_LEVEL', 'info'),
 };

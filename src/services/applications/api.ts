@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { allow, HttpError, ownOrStaff, signToken } from '../../shared/auth.ts';
 import type { Db } from '../../shared/db.ts';
 import type { FailureLimiter } from '../../shared/limiter.ts';
-import { demoForms } from './demo.ts';
+import { demoForms, demoPortraits } from './demo.ts';
 import { type Applications, formatNumber, formSchema } from './domain.ts';
 import { exams } from './schema.ts';
 import { checkStaffLogin } from './staff.ts';
@@ -46,8 +46,9 @@ export function routes(app: Express, db: Db, applications: Applications, limiter
   app.post('/exams/:examId/demo-applicants', allow('controller'), async (req, res) => {
     const examId = id.parse(req.params.examId);
     const forms = demoForms(demo.parse(req.body));
+    const photoKeys = await applications.demoPhotos(demoPortraits());
     let created = 0;
-    for (let i = 0; i < forms.length; i += CHUNK) created += (await applications.submit(examId, forms.slice(i, i + CHUNK))).length;
+    for (let i = 0; i < forms.length; i += CHUNK) created += (await applications.submit(examId, forms.slice(i, i + CHUNK), photoKeys)).length;
     res.status(201).json({ created });
   });
 

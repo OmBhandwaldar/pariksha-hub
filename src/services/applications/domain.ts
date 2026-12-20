@@ -38,15 +38,16 @@ export class Applications {
     return exam!;
   }
 
-  async submit(examId: string, forms: Form[]): Promise<Application[]> {
+  async submit(examId: string, forms: Form[], photoKeys: string[] = []): Promise<Application[]> {
     return this.#db.transaction(async (tx) => {
       const [exam] = await tx.select().from(exams).where(eq(exams.id, examId));
       if (!exam) throw new HttpError(404, 'not_found', 'No such exam');
       const now = this.#now();
       if (now > exam.applyBy) throw new HttpError(409, 'applications_closed', 'Applications have closed');
-      const saved = await tx.insert(applications).values(forms.map(({ idNumber, ...form }) => ({
+      const saved = await tx.insert(applications).values(forms.map(({ idNumber, ...form }, i) => ({
         id: randomUUID(), examId, number: sql`nextval('application_numbers')`, ...form, idHash: hashId(idNumber),
         status: form.waiver === 'none' ? 'payment_pending' as const : 'confirmed' as const, submittedAt: now,
+        ...(photoKeys.length ? { photoKey: photoKeys[i % photoKeys.length], photoVersion: 1 } : {}),
       }))).onConflictDoNothing({ target: [applications.examId, applications.idHash] }).returning();
       if (forms.length === 1 && saved.length === 0) throw new HttpError(409, 'already_applied', 'This ID has already been used to apply');
       await emit(tx, ...saved.map((a) => ({
@@ -79,6 +80,11 @@ export class Applications {
         photoKey: a.photoKey, photoVersion: a.photoVersion,
       },
     })));
+  }
+
+  /** A few drawn portraits shared by demo applicants, so no real photo is ever used. */
+  async demoPhotos(images: Uint8Array[]) {
+    return Promise.all(images.map(async (image, i) => { const key = `demo/${i}`; await this.#photos.put(key, image, 'image/png'); return key; }));
   }
 
   async updatePhoto(applicationId: string, image: Uint8Array) {

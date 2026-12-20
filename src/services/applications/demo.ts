@@ -1,3 +1,4 @@
+import { PNG } from 'pngjs';
 import { seededRandom } from '../../shared/random.ts';
 import type { Form } from './domain.ts';
 
@@ -23,5 +24,18 @@ export function demoForms(options: { count: number; seed: number; districts: num
       need: hasNeed ? (random() < 0.3 ? 'scribe' : 'ground_floor') : 'none',
       districts: [...districts], posts: [...posts],
     };
+  });
+}
+
+/** Simple drawn figures in different colours. */
+export function demoPortraits(): Uint8Array[] {
+  return [[70, 110, 160], [150, 90, 70], [80, 140, 90], [130, 90, 150]].map(([r, g, b]) => {
+    const png = new PNG({ width: 120, height: 150 });
+    for (let y = 0; y < 150; y++) for (let x = 0; x < 120; x++) {
+      const head = (x - 60) ** 2 + (y - 55) ** 2 < 28 ** 2;
+      const body = ((x - 60) / 48) ** 2 + ((y - 150) / 55) ** 2 < 1;
+      png.data.set(head || body ? [r!, g!, b!, 255] : [235, 238, 242, 255], (y * 120 + x) * 4);
+    }
+    return PNG.sync.write(png);
   });
 }

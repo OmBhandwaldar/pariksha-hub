@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, get, post, session } from './api.ts';
 import { Action, ExamPicker, Facts, Panel, Table, useLoad } from './ui.tsx';
 
@@ -48,6 +48,14 @@ export function CandidatePage() {
   const card = useLoad(`/lookup/cards/${id}`, 3000);
   const messages = useLoad<any[]>(`/notifications/applications/${id}/notifications`, 5000);
   const a = application.data;
+  // Payments records the money first and tells Applications through an event, so look again until it arrives.
+  const { reload } = application;
+  const confirming = a?.status === 'payment_pending' && fee.data?.status !== 'due';
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setInterval(reload, 3000);
+    return () => clearInterval(timer);
+  }, [confirming, reload]);
   const photo = async () => {
     const file = (document.getElementById('photo') as HTMLInputElement).files?.[0];
     if (!file) throw new Error('Choose a photo first');

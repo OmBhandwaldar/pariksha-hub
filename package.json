@@ -29,7 +29,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/amqplib": "^0.10.8",
     "@types/autocannon": "^7.12.7",
     "@types/dockerode": "^4.0.2",
     "@types/express": "^5.0.6",

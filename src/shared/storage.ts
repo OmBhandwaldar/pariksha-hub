@@ -2,7 +2,7 @@ import { CreateBucketCommand, GetObjectCommand, HeadBucketCommand, PutObjectComm
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { config } from './config.ts';
 
-export const BUCKETS = ['photos', 'cards', 'sheets'] as const;
+export const BUCKETS = ['photos', 'cards', 'sheets', 'snapshots'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 
 const client = (endpoint: string) => new S3Client({

@@ -23,10 +23,12 @@ export function handlers(notifications: Notifications, departments: DepartmentAl
     ApplicationConfirmed: async (tx, e) => { await notifications.learnContact(tx, person.parse(e.data)); },
     SeatAssigned: (tx, e) => seatNews(tx, readSeat(e)),
     SeatWithdrawn: (tx, e) => seatNews(tx, withdrawn.parse(e.data)),
-    ResultPublished: async (tx, e) => { const d = published.parse(e.data); if (d.number === 1) await notifications.startBroadcast(tx, d.examId, texts.result(1, d.reason)); },
+    // The first result to appear is not always revision 1: that one may have been held back.
+    // A broadcast starts only once per exam, so later revisions change nothing here.
+    ResultPublished: async (tx, e) => { const d = published.parse(e.data); await notifications.startBroadcast(tx, d.examId, texts.result); },
     ResultsChanged: async (tx, e) => {
       const d = changed.parse(e.data);
-      await notifications.tell(tx, d.applicationIds.map((applicationId) => ({ examId: d.examId, applicationId, kind: 'result_corrected' as const, key: `result:${d.examId}:${d.number}:${applicationId}`, text: texts.result(d.number, d.reason) })), () => 'whatsapp', false);
+      await notifications.tell(tx, d.applicationIds.map((applicationId) => ({ examId: d.examId, applicationId, kind: 'result_corrected' as const, key: `result:${d.examId}:${d.number}:${applicationId}`, text: texts.corrected(d.number, d.reason) })), () => 'whatsapp', false);
     },
     RefundCompleted: async (tx, e) => {
       const d = refund.parse(e.data);

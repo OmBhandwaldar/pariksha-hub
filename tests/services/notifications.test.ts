@@ -78,6 +78,14 @@ test('everyone is told once, though every event and job arrives twice', async ()
   expect(await told(examId, 'delivered')).toBe(50);
 });
 
+test('everyone is told even when the first result to appear is revision 2, because revision 1 was held back', async () => {
+  const { examId, people } = await exam(5);
+  await h.deliver('ResultPublished', { examId, number: 2, reason: 'Final key' });
+  await h.deliver('ResultPublished', { examId, number: 3, reason: 'A correction' });
+  await work();
+  expect(sent.map((s) => s.to).sort()).toEqual(people.map((p) => p.phone).sort());
+});
+
 test('messages that vanish without an error are found and sent the other way', async () => {
   const { examId, people } = await exam(30);
   await publish(examId);

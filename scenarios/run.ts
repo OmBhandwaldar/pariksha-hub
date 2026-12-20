@@ -6,8 +6,9 @@ import { parseArgs } from 'node:util';
 import { resetFaults } from './client.ts';
 import { seededRandom, type Scenario } from './types.ts';
 import smoke from './s00-smoke.ts';
+import payment from './s01-payment.ts';
 
-const SCENARIOS: Scenario[] = [smoke];
+const SCENARIOS: Scenario[] = [smoke, payment];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

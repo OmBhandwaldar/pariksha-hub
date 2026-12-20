@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import Docker from 'dockerode';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -95,8 +96,14 @@ export function download(url: string): Promise<{ status: number; body: Buffer }>
 }
 
 const docker = new Docker();
+let project = '';
+/** Only ever touches containers of the Compose project this runner belongs to, whatever it is called. */
+async function ownProject() {
+  project ||= await docker.getContainer(hostname()).inspect().then((c) => c.Config.Labels['com.docker.compose.project'] ?? '', () => '') || 'pariksha';
+  return project;
+}
 async function containers(service: string) {
-  const list = await docker.listContainers({ all: true, filters: { label: ['com.docker.compose.project=pariksha', `com.docker.compose.service=${service}`] } });
+  const list = await docker.listContainers({ all: true, filters: { label: [`com.docker.compose.project=${await ownProject()}`, `com.docker.compose.service=${service}`] } });
   if (list.length === 0) throw new Error(`no container for ${service}`);
   return list.map((c) => docker.getContainer(c.Id));
 }

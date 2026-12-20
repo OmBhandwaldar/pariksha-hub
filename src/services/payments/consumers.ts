@@ -25,7 +25,7 @@ export async function consumers(db: Db, broker: Broker, payments: Payments) {
   const table = handlers(payments);
   await subscribe(db, broker, { queue: 'payments.events', events: Object.keys(table), handlers: table, prefetch: 20 });
   await broker.consume({
-    queue: REFUND_QUEUE, prefetch: 10, onDead: deadLetterAlert(db, REFUND_QUEUE),
+    queue: REFUND_QUEUE, prefetch: 40, onDead: deadLetterAlert(db, REFUND_QUEUE),
     handler: (e) => payments.sendRefund(String(e.data.refundId)),
   });
 }

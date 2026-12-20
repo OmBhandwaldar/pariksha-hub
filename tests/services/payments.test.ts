@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { fees, orders } from '../../src/services/payments/schema.ts';
 import { startPayments, type PaymentsHarness } from './payments-harness.ts';
 
 let p: PaymentsHarness;
@@ -173,4 +175,22 @@ test("one candidate cannot see or pay another candidate's fee", async () => {
   const id = await applicant();
   expect((await p.fee(id, 'exam_fee', randomUUID())).status).toBe(404);
   expect((await p.pay(id, 'exam_fee', randomUUID())).status).toBe(404);
+});
+
+test('a fee whose payment began just before the deadline does not lapse while that payment is open', async () => {
+  const applicationId = await applicant();
+  const [fee] = await p.db.select().from(fees).where(eq(fees.referenceId, applicationId));
+  let lapsing!: Promise<void>;
+  await p.db.transaction(async (tx) => {
+    await tx.select().from(fees).where(eq(fees.id, fee!.id)).for('update');
+    await tx.insert(orders).values({ id: randomUUID(), feeId: fee!.id, createdAt: p.now(), nextCheckAt: new Date() });
+    p.advance(2 * 86_400_000);
+    lapsing = p.payments.expireOverdue();
+    await new Promise((r) => setTimeout(r, 100));
+    // Any change to the fee row makes a waiting update look at it again, but not at the orders table.
+    await tx.update(fees).set({ amountPaise: 50_000 }).where(eq(fees.id, fee!.id));
+  });
+  await lapsing;
+  await p.payments.expireOverdue();
+  expect((await p.fee(applicationId)).body.status).toBe('checking');
 });

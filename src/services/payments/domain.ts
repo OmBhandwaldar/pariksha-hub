@@ -160,8 +160,11 @@ export class Payments {
   /** Unpaid fees lapse at the deadline, except while an order is still unclear. */
   async expireOverdue() {
     await this.#db.transaction(async (tx) => {
+      // Locked first, then checked for open orders in a second statement. A fee being paid right now is skipped until next time.
+      const overdue = await tx.select({ id: fees.id }).from(fees).where(and(eq(fees.status, 'due'), lt(fees.payBy, this.#now()))).for('update', { skipLocked: true });
+      if (overdue.length === 0) return;
       const expired = await tx.update(fees).set({ status: 'expired' }).where(and(
-        eq(fees.status, 'due'), lt(fees.payBy, this.#now()),
+        sql`${fees.id} = any(${sql.param(overdue.map((f) => f.id))}::uuid[])`,
         notExists(tx.select({ one: sql`1` }).from(orders).where(and(eq(orders.feeId, fees.id), eq(orders.status, 'open')))),
       )).returning();
       await emit(tx, ...expired.map((fee) => ({

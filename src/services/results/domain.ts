@@ -38,6 +38,7 @@ export class Results {
     tx.insert(scoreLog).values({ releaseId, applicationId, occurredAt, score: null });
 
   async scoringCompleted(tx: Tx, c: Omit<typeof completions.$inferInsert, 'valid'>) {
+    await this.#lock(tx, c.examId);
     const saved = await tx.insert(completions).values({ ...c, valid: true }).onConflictDoUpdate({
       target: completions.releaseId, set: { ...c, valid: true }, setWhere: sql`${completions.completion} < ${c.completion}`,
     }).returning();
@@ -47,6 +48,8 @@ export class Results {
 
   /** Scoring changed under us. Anything built on it that is not yet public must not go public. */
   async scoringReopened(tx: Tx, r: { examId: string; releaseId: string; releaseNumber: number; completion: number }) {
+    // Waits for a build in progress, so the draft it leaves behind is held too.
+    await this.#lock(tx, r.examId);
     await tx.insert(completions).values({ ...r, kind: 'unknown', count: -1, checksum: '', keyReason: '', valid: false }).onConflictDoUpdate({
       target: completions.releaseId, set: { completion: r.completion, valid: false }, setWhere: sql`${completions.completion} <= ${r.completion}`,
     });

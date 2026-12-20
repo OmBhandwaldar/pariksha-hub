@@ -254,3 +254,24 @@ test('payment news reaches the right objection, in any order', async () => {
   const mine = (await h.request('GET', `/exams/${examId}/my-objections`, { as: { subject: p!.id, role: 'candidate' } })).body;
   expect(mine).toMatchObject([{ payment: 'paid', refunded: true }]);
 });
+
+test('results can go ahead without a lost sheet only when two people agree; if it turns up, it counts', async () => {
+  const { examId, people } = await exam(4);
+  const [lost, ...rest] = people as [Person, ...Person[]];
+  await upload(examId, rest.map((p) => ({ serial: `S${p.no}`, image: image(p) })));
+  await release(examId, 'final', 'A');
+  await work();
+  expect(await readiness(examId)).toMatchObject({ ready: false, missingSheets: 1 });
+  const path = `/exams/${examId}/exclusions/${lost.id}`;
+  expect((await h.request('POST', `/exams/${examId}/exclusions/${rest[0]!.id}`, { as: controller, body: { reason: 'Has a sheet' } })).status).toBe(409);
+  await h.request('POST', path, { as: controller, body: { reason: 'Bundle lost in a fire' } });
+  await work();
+  expect((await readiness(examId)).ready).toBe(false);
+  expect((await h.request('POST', `${path}/approve`, { as: controller })).status).toBe(403);
+  await h.request('POST', `${path}/approve`, { as: { subject: 'approver', role: 'approver' } });
+  await work();
+  expect(await readiness(examId)).toMatchObject({ ready: true, release: { status: 'complete' }, scored: 3 });
+  await upload(examId, [{ serial: `S${lost.no}`, image: image(lost) }]);
+  await work();
+  expect(await readiness(examId)).toMatchObject({ ready: true, scored: 4, release: { status: 'complete' } });
+});

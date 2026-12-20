@@ -122,3 +122,12 @@ export const objections = pgTable('objections', {
   refunded: boolean().notNull().default(false),
   filedAt: at('filed_at').notNull(),
 }, (t) => [unique('one_objection_per_question').on(t.applicationId, t.question), index('objections_question').on(t.examId, t.shift, t.question)]);
+
+/** A present candidate whose sheet cannot be found. Two people must agree before results go ahead without them. */
+export const exclusions = pgTable('exclusions', {
+  applicationId: uuid('application_id').primaryKey(),
+  examId: uuid('exam_id').notNull(),
+  reason: text().notNull(),
+  proposedBy: text('proposed_by').notNull(),
+  approvedBy: text('approved_by'),
+}, (t) => [index('exclusions_exam').on(t.examId)]);

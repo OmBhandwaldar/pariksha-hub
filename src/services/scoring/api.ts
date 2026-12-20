@@ -39,6 +39,17 @@ export function routes(app: Express, scoring: Scoring, objections: Objections) {
     res.json(await scoring.resolve(id.parse(req.params.reviewId), resolution.parse(req.body), userOf(req).subject));
   });
 
+  app.get('/exams/:examId/missing-sheets', allow('controller', 'approver'), async (req, res) => { res.json(await scoring.missing(id.parse(req.params.examId))); });
+  app.post('/exams/:examId/exclusions/:applicationId', allow('controller'), async (req, res) => {
+    const { reason } = z.object({ reason: z.string().trim().min(5).max(500) }).parse(req.body);
+    await scoring.proposeExclusion(id.parse(req.params.examId), id.parse(req.params.applicationId), reason, userOf(req).subject);
+    res.status(201).json({ proposed: true });
+  });
+  app.post('/exams/:examId/exclusions/:applicationId/approve', allow('approver'), async (req, res) => {
+    await scoring.approveExclusion(id.parse(req.params.examId), id.parse(req.params.applicationId), userOf(req).subject);
+    res.json({ approved: true });
+  });
+
   app.post('/exams/:examId/keys', allow('expert'), async (req, res) => {
     const k = key.parse(req.body);
     res.status(202).json(await scoring.releaseKey(id.parse(req.params.examId), k.kind, k.shifts, k.reason, userOf(req).subject));

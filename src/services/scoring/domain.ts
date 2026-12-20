@@ -8,7 +8,7 @@ import { emit, enqueue } from '../../shared/outbox.ts';
 import { CorruptSheet, readSheet, UnreadableSheet, type SheetContent } from '../../shared/sheet-image.ts';
 import { currentTrace } from '../../shared/trace.ts';
 import { scoreSheet, whatChanged, type KeyItem } from './marks.ts';
-import { attendance, batches, batchItems, releases, reviews, REVIEW_REASONS, scores, sheets, takers } from './schema.ts';
+import { attendance, batches, batchItems, exclusions, releases, reviews, REVIEW_REASONS, scores, sheets, takers } from './schema.ts';
 
 export const SCAN_QUEUE = 'scan.read';
 export const SCORE_QUEUE = 'scoring.score';
@@ -223,6 +223,39 @@ export class Scoring {
     });
   }
 
+  // --- Present, but no sheet ---
+
+  missing(examId: string) {
+    return this.#db.select({ applicationId: takers.applicationId, number: takers.number, shift: takers.shift, excludeReason: exclusions.reason, proposedBy: exclusions.proposedBy, approvedBy: exclusions.approvedBy }).from(attendance)
+      .innerJoin(takers, eq(takers.applicationId, attendance.applicationId)).leftJoin(exclusions, eq(exclusions.applicationId, attendance.applicationId))
+      .where(and(eq(attendance.examId, examId), eq(attendance.present, true), sql`not exists (select 1 from ${sheets} s where s.application_id = ${attendance.applicationId} and s.status = 'accepted')`)).orderBy(takers.number).limit(1000);
+  }
+
+  async proposeExclusion(examId: string, applicationId: string, reason: string, by: string) {
+    await this.#db.transaction(async (tx) => {
+      await this.#share(tx, examId);
+      const [present] = await tx.select().from(attendance).where(and(eq(attendance.applicationId, applicationId), eq(attendance.examId, examId), eq(attendance.present, true)));
+      const [sheet] = await tx.select({ id: sheets.id }).from(sheets).where(and(eq(sheets.applicationId, applicationId), eq(sheets.status, 'accepted')));
+      if (!present || sheet) throw new HttpError(409, 'not_missing', 'Only a present candidate without a sheet can be excluded');
+      const [saved] = await tx.insert(exclusions).values({ applicationId, examId, reason, proposedBy: by }).onConflictDoUpdate({ target: exclusions.applicationId, set: { reason, proposedBy: by }, setWhere: sql`${exclusions.approvedBy} is null` }).returning();
+      if (!saved) throw new HttpError(409, 'already_approved', 'This exclusion is already approved');
+      await audit(tx, this.#now(), { actor: by, action: 'exclusion.propose', target: applicationId, reason });
+    });
+  }
+
+  async approveExclusion(examId: string, applicationId: string, by: string) {
+    await this.#db.transaction(async (tx) => {
+      await this.#share(tx, examId);
+      const [x] = await tx.select().from(exclusions).where(and(eq(exclusions.applicationId, applicationId), eq(exclusions.examId, examId))).for('update');
+      if (!x) throw new HttpError(404, 'not_found', 'No such exclusion');
+      if (x.proposedBy === by) throw new HttpError(409, 'same_person', 'A different person must approve');
+      await tx.update(exclusions).set({ approvedBy: by }).where(eq(exclusions.applicationId, applicationId));
+      await audit(tx, this.#now(), { actor: by, action: 'exclusion.approve', target: applicationId, reason: x.reason });
+      // If the sheet turns up later it is still read and scored, which reopens the result.
+      await this.#reopen(tx, examId);
+    });
+  }
+
   // --- Keys and scoring ---
 
   async #currentRelease(tx: Tx | Db, examId: string) {
@@ -345,7 +378,8 @@ export class Scoring {
       (select count(*)::int from sheets where exam_id = ${examId}::uuid and status = 'uploaded') as unread,
       (select count(*)::int from sheets where exam_id = ${examId}::uuid and status = 'accepted') as accepted,
       (select count(*)::int from reviews where exam_id = ${examId}::uuid and status = 'open') as "openReviews",
-      (select count(*)::int from attendance a where exam_id = ${examId}::uuid and present and not exists (select 1 from sheets s where s.application_id = a.application_id and s.status = 'accepted')) as "missingSheets",
+      (select count(*)::int from attendance a where exam_id = ${examId}::uuid and present and not exists (select 1 from sheets s where s.application_id = a.application_id and s.status = 'accepted')
+        and not exists (select 1 from exclusions x where x.application_id = a.application_id and x.approved_by is not null)) as "missingSheets",
       (select count(*)::int from scores where release_id = ${release?.id ?? null}::uuid and not voided) as scored`)).rows;
     const r = row as { seated: number; attendanceMissing: number; present: number; uploaded: number; unread: number; accepted: number; openReviews: number; missingSheets: number; scored: number };
     const ready = !!release && r.seated > 0 && !r.attendanceMissing && !r.unread && !r.openReviews && !r.missingSheets && r.accepted === r.scored;

@@ -8,12 +8,21 @@ import { seededRandom, type Scenario } from './types.ts';
 import smoke from './s00-smoke.ts';
 import payment from './s01-payment.ts';
 import allocation from './s02-allocation.ts';
+import centreCancelled from './s03-centre-cancelled.ts';
 import cardsCrash from './s04-cards-crash.ts';
+import photo from './s05-photo.ts';
+import downloads from './s06-downloads.ts';
 import uploads from './s07-uploads.ts';
+import review from './s08-review.ts';
+import objections from './s09-objections.ts';
 import revisedKey from './s10-revised-key.ts';
+import scoringCrash from './s11-scoring-crash.ts';
+import resultMinute from './s12-result-minute.ts';
+import messages from './s13-messages.ts';
+import corrupt from './s16-corrupt.ts';
 import { checkInvariants } from './invariants.ts';
 
-const SCENARIOS: Scenario[] = [smoke, payment, allocation, cardsCrash, uploads, revisedKey];
+const SCENARIOS: Scenario[] = [smoke, payment, allocation, centreCancelled, cardsCrash, photo, downloads, uploads, review, objections, revisedKey, scoringCrash, resultMinute, messages, corrupt];
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

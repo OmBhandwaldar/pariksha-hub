@@ -16,6 +16,8 @@ x-env: &env
   VENDOR_SECRET: ${VENDOR_SECRET:-demo-only-vendor-secret}
   DEPARTMENT_SECRET: ${DEPARTMENT_SECRET:-demo-only-department-secret}
   ID_HASH_SECRET: ${ID_HASH_SECRET:-demo-only-id-hash-secret}
+  CARD_SECRET: ${CARD_SECRET:-demo-only-card-secret}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
   GATEWAY_URL: http://sim-gateway:3000
   DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
   LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -93,11 +95,35 @@ services:
     command: node src/services/payments/main.ts
     environment: { <<: *env, SERVICE_NAME: payments }
     healthcheck: *api-health
+  allocation:
+    <<: *app
+    command: node src/services/allocation/main.ts
+    environment: { <<: *env, SERVICE_NAME: allocation }
+    healthcheck: *api-health
+  admitcards:
+    <<: *app
+    command: node src/services/admitcards/main.ts
+    environment: { <<: *env, SERVICE_NAME: admitcards }
+    healthcheck: *api-health
   lookup:
     <<: *app
     command: node src/services/lookup/main.ts
     environment: { <<: *env, SERVICE_NAME: lookup }
     healthcheck: *api-health
+
+  # --- Workers: add copies with --scale <name>=N ---
+  allocation-worker:
+    <<: *app
+    command: node src/workers/allocation.ts
+    environment: { <<: *env, SERVICE_NAME: allocation-worker }
+  cards-bulk-worker:
+    <<: *app
+    command: node src/workers/cards.ts
+    environment: { <<: *env, SERVICE_NAME: cards-bulk-worker, LANE: bulk }
+  cards-urgent-worker:
+    <<: *app
+    command: node src/workers/cards.ts
+    environment: { <<: *env, SERVICE_NAME: cards-urgent-worker, LANE: urgent }
 
   # --- Simulators ---
   sim-gateway:

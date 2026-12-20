@@ -12,7 +12,25 @@ x-env: &env
   S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:8333}
   S3_SECRET: ${S3_SECRET:-demo-only-s3-secret}
   JWT_SECRET: ${JWT_SECRET:-demo-only-jwt-secret-change-me}
+  GATEWAY_SECRET: ${GATEWAY_SECRET:-demo-only-gateway-secret}
+  VENDOR_SECRET: ${VENDOR_SECRET:-demo-only-vendor-secret}
+  DEPARTMENT_SECRET: ${DEPARTMENT_SECRET:-demo-only-department-secret}
+  DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+
+# Every service, worker and simulator is the same image with a different command.
+x-app: &app
+  image: pariksha-hub
+  restart: unless-stopped
+  depends_on: &ready
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+x-api-health: &api-health
+  test: wget -qO- http://127.0.0.1:3000/health
+  interval: 3s
+  timeout: 3s
+  retries: 20
 
 x-postgres: &postgres
   image: postgres:17-alpine
@@ -61,6 +79,63 @@ services:
       postgres: { condition: service_healthy }
       postgres-lookup: { condition: service_healthy }
       storage: { condition: service_started }
+
+  # --- Services ---
+  applications:
+    <<: *app
+    command: node src/services/applications/main.ts
+    environment: { <<: *env, SERVICE_NAME: applications }
+    healthcheck: *api-health
+  lookup:
+    <<: *app
+    command: node src/services/lookup/main.ts
+    environment: { <<: *env, SERVICE_NAME: lookup }
+    healthcheck: *api-health
+
+  # --- Simulators ---
+  sim-gateway:
+    <<: *app
+    command: node src/simulators/gateway.ts
+    environment: { <<: *env, SERVICE_NAME: sim-gateway }
+    healthcheck: *api-health
+  sim-sms:
+    <<: *app
+    command: node src/simulators/messaging.ts
+    environment: { <<: *env, SERVICE_NAME: sim-sms, VENDOR: sms }
+    healthcheck: *api-health
+  sim-whatsapp:
+    <<: *app
+    command: node src/simulators/messaging.ts
+    environment: { <<: *env, SERVICE_NAME: sim-whatsapp, VENDOR: whatsapp }
+    healthcheck: *api-health
+  sim-department:
+    <<: *app
+    command: node src/simulators/department.ts
+    environment: { <<: *env, SERVICE_NAME: sim-department }
+    healthcheck: *api-health
+
+  # --- The one public address ---
+  web:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports: ["${WEB_PORT:-8080}:80"]
+    volumes: ["./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+
+  # --- Tools, run on demand: docker compose run --rm tests ---
+  tests:
+    image: pariksha-hub
+    profiles: [tools]
+    command: npx vitest run
+    environment: *env
+    depends_on: *ready
+  scenarios:
+    image: pariksha-hub
+    profiles: [tools]
+    entrypoint: ["node", "scenarios/run.ts"]
+    environment: { <<: *env, BASE_URL: "http://web", LOG_LEVEL: warn }
+    # Lets the runner kill and restart containers. Nothing else has this access.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    depends_on: *ready
 
 configs:
   s3:

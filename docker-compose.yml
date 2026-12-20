@@ -15,6 +15,8 @@ x-env: &env
   GATEWAY_SECRET: ${GATEWAY_SECRET:-demo-only-gateway-secret}
   VENDOR_SECRET: ${VENDOR_SECRET:-demo-only-vendor-secret}
   DEPARTMENT_SECRET: ${DEPARTMENT_SECRET:-demo-only-department-secret}
+  ID_HASH_SECRET: ${ID_HASH_SECRET:-demo-only-id-hash-secret}
+  GATEWAY_URL: http://sim-gateway:3000
   DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
   LOG_LEVEL: ${LOG_LEVEL:-info}
 
@@ -85,6 +87,11 @@ services:
     <<: *app
     command: node src/services/applications/main.ts
     environment: { <<: *env, SERVICE_NAME: applications }
+    healthcheck: *api-health
+  payments:
+    <<: *app
+    command: node src/services/payments/main.ts
+    environment: { <<: *env, SERVICE_NAME: payments }
     healthcheck: *api-health
   lookup:
     <<: *app

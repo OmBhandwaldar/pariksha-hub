@@ -130,7 +130,7 @@ test('a forged receipt is refused', async () => {
 
 test('a moved candidate gets one message; a first seat gets none', async () => {
   const { examId, people: [p] } = await exam(1);
-  const seat = (seatVersion: number) => h.deliver('SeatAssigned', { examId, applicationId: p!.id, seatVersion, centre: 'C1', centreName: 'Centre 1', shift: 1 }, { times: 2 });
+  const seat = (seatVersion: number) => h.deliver('SeatAssigned', { examId, applicationId: p!.id, seatVersion, centre: 'C1', centreName: 'Centre 1', district: 'D01', shift: 1 }, { times: 2 });
   await seat(2);
   await seat(1);
   await seat(2);

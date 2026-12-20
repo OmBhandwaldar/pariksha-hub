@@ -7,6 +7,7 @@ import { audit } from '../../shared/audit.ts';
 import type { Db, Tx } from '../../shared/db.ts';
 import { raiseAlert } from '../../shared/inbox.ts';
 import { emit, enqueue } from '../../shared/outbox.ts';
+import { writeSeat } from '../../shared/seat-event.ts';
 import { currentTrace } from '../../shared/trace.ts';
 import { allocate, whoStays, type Applicant, type Placement, type SeatKind, type SeatPool } from './allocate.ts';
 import { candidates, centres, runs, seats } from './schema.ts';
@@ -183,7 +184,7 @@ export class Allocation {
       const versions = new Map(updated.rows.map((r) => [r.id, r.version]));
       await emit(tx, ...part.map((p) => ({
         type: 'SeatAssigned', aggregateId: p.id, aggregateVersion: versions.get(p.id)!, occurredAt: this.#now(),
-        data: { examId, applicationId: p.id, centre: p.centre, centreName: names.get(p.centre), district: p.district, shift: p.shift, seatVersion: versions.get(p.id), why, reason: reason ?? null },
+        ...writeSeat({ examId, applicationId: p.id, venue: { code: p.centre, name: names.get(p.centre)!, district: p.district }, shift: p.shift, seatVersion: versions.get(p.id)!, why, reason: reason ?? null }),
       })));
     }
     for (let i = 0; i < result.unplaced.length; i += CHUNK) {

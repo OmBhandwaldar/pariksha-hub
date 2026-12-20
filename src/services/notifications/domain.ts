@@ -185,8 +185,8 @@ export const texts = {
   result: (number: number, reason: string) => number === 1
     ? `SRB: the result of your exam is published. See it with your application number and date of birth at ${config.publicUrl}/result`
     : `SRB: your published result has been corrected (revision ${number}: ${reason}). See what changed at ${config.publicUrl}/result`,
-  seat: (d: { centreName?: string | null; centre?: string | null; shift?: number | null }) => d.centre
-    ? `SRB: your exam centre has changed to ${d.centreName ?? d.centre}, shift ${d.shift}. Your old admit card is no longer valid. Download the new one at ${config.publicUrl}`
+  seat: (d: { venue?: { name: string }; shift?: number }) => d.venue
+    ? `SRB: your exam centre has changed to ${d.venue.name}, shift ${d.shift}. Your old admit card is no longer valid. Download the new one at ${config.publicUrl}`
     : `SRB: your exam seat has been withdrawn and your admit card is no longer valid. We will send your new centre soon.`,
   refund: (paise: number) => `SRB: Rs ${paise / 100} has been refunded to you.`,
 };
